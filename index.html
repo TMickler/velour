@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d1117">
+  <title>Velodrome</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto; max-width: 480px; padding: 16px;
+      background: #0d1117; color: #e6edf3;
+      font: 16px/1.4 system-ui, sans-serif;
+    }
+    h1 { font-size: 18px; margin: 0 0 12px; }
+    #status { min-height: 2.8em; margin: 0; color: #9da7b3; }
+    #status[data-state="ok"] { color: #3fb950; }
+    #status[data-state="busy"] { color: #d29922; }
+    .power { text-align: center; padding: 24px 0; }
+    #watts { font-size: 40vw; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+    @media (min-width: 480px) { #watts { font-size: 192px; } }
+    .unit { color: #9da7b3; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+    .stats div { background: #161b22; border-radius: 8px; padding: 12px; text-align: center; }
+    .stats b { display: block; font-size: 32px; font-variant-numeric: tabular-nums; }
+    button {
+      width: 100%; padding: 18px; border: 0; border-radius: 10px;
+      font: 600 18px system-ui, sans-serif; background: #2f81f7; color: #fff;
+    }
+    button:disabled { opacity: 0.4; }
+    #disconnect { background: #30363d; }
+    [hidden] { display: none; }
+    details { margin-top: 16px; color: #9da7b3; font-size: 14px; }
+    pre { white-space: pre-wrap; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <h1>Velodrome · trainer test</h1>
+  <p id="status" data-state="idle" role="status">Not connected</p>
+
+  <div class="power">
+    <div id="watts">--</div>
+    <div class="unit">watts</div>
+  </div>
+
+  <div class="stats">
+    <div><b id="avg3">--</b>3 s average</div>
+    <div><b id="max">--</b>max</div>
+  </div>
+
+  <button id="connect">Connect trainer</button>
+  <button id="disconnect" hidden>Disconnect</button>
+
+  <details>
+    <summary>Diagnostics</summary>
+    <p>Packets received: <span id="packets">0</span><br>Last packet: <code id="raw">none</code></p>
+    <pre id="log"></pre>
+  </details>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

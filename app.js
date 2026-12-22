@@ -1,0 +1,175 @@
+import { parsePowerMeasurement, toHex, rollingAverage } from './power.js';
+
+const CYCLING_POWER = 0x1818;
+const POWER_MEASUREMENT = 0x2a63;
+const FITNESS_MACHINE = 0x1826; // not used yet; reported so we know what the trainer offers
+const STALE_MS = 3000;
+const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 8000];
+
+const $ = (id) => document.getElementById(id);
+
+let device = null;
+let characteristic = null;
+let wakeLock = null;
+let wanted = false; // true while the rider wants to stay connected
+let session = 0; // bumped on every connect or disconnect, to drop superseded attempts
+let samples = [];
+let maxWatts = 0;
+let packets = 0;
+let lastPacketAt = 0;
+
+function log(message) {
+  const time = new Date().toLocaleTimeString([], { hour12: false });
+  $('log').textContent += `${time}  ${message}\n`;
+}
+
+function setStatus(text, state) {
+  $('status').textContent = text;
+  $('status').dataset.state = state;
+}
+
+function setButtons() {
+  $('connect').hidden = wanted;
+  $('disconnect').hidden = !wanted;
+}
+
+async function keepScreenOn() {
+  if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+  } catch (err) {
+    log(`Screen wake lock unavailable: ${err.message}`);
+  }
+}
+
+function releaseScreen() {
+  wakeLock?.release().catch(() => {});
+  wakeLock = null;
+}
+
+function onPower(event) {
+  const view = event.target.value;
+  const reading = parsePowerMeasurement(view);
+  $('raw').textContent = toHex(view);
+  if (!reading) return;
+
+  const now = performance.now();
+  lastPacketAt = now;
+  packets += 1;
+  samples.push({ t: now, watts: reading.watts });
+  samples = samples.filter((s) => now - s.t <= 10000);
+  maxWatts = Math.max(maxWatts, reading.watts);
+  setStatus(`Connected to ${device.name || 'trainer'}`, 'ok');
+  render(now);
+}
+
+function render(now = performance.now()) {
+  const live = packets > 0 && now - lastPacketAt <= STALE_MS;
+  $('watts').textContent = live ? samples.at(-1).watts : '--';
+  $('avg3').textContent = rollingAverage(samples, now, 3000) ?? '--';
+  $('max').textContent = packets ? maxWatts : '--';
+  $('packets').textContent = packets;
+}
+
+async function openConnection(mySession) {
+  const server = await device.gatt.connect();
+  const service = await server.getPrimaryService(CYCLING_POWER);
+  const next = await service.getCharacteristic(POWER_MEASUREMENT);
+  if (mySession !== session) return;
+
+  characteristic?.removeEventListener('characteristicvaluechanged', onPower);
+  characteristic = next;
+  characteristic.addEventListener('characteristicvaluechanged', onPower);
+  await characteristic.startNotifications();
+  if (mySession !== session) return;
+
+  setStatus('Connected. Waiting for data, turn the pedals.', 'ok');
+  log('Subscribed to Cycling Power Measurement');
+
+  try {
+    await server.getPrimaryService(FITNESS_MACHINE);
+    log('Fitness Machine service (FTMS): present');
+  } catch {
+    log('Fitness Machine service (FTMS): not found');
+  }
+}
+
+async function connect() {
+  if (!navigator.bluetooth) return;
+  const mySession = ++session;
+  try {
+    setStatus('Choose your KICKR in the list…', 'busy');
+    device?.removeEventListener('gattserverdisconnected', onDisconnected);
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [CYCLING_POWER] }, { namePrefix: 'KICKR' }, { namePrefix: 'Wahoo' }],
+      optionalServices: [CYCLING_POWER, FITNESS_MACHINE],
+    });
+    device.addEventListener('gattserverdisconnected', onDisconnected);
+    wanted = true;
+    setButtons();
+    samples = [];
+    maxWatts = 0;
+    packets = 0;
+    render();
+    log(`Selected ${device.name || '(unnamed device)'}`);
+    setStatus('Connecting…', 'busy');
+    await openConnection(mySession);
+    await keepScreenOn();
+  } catch (err) {
+    if (mySession !== session) return;
+    // NotFoundError with no device chosen means the picker was closed.
+    log(`${err.name}: ${err.message}`);
+    stop(err.name === 'NotFoundError' && !wanted ? 'Not connected' : `Could not connect: ${err.message}`);
+  }
+}
+
+async function onDisconnected() {
+  if (!wanted) return;
+  const mySession = ++session;
+  samples = [];
+  lastPacketAt = -Infinity;
+  render();
+  log('Connection lost');
+
+  for (const delay of RETRY_DELAYS_MS) {
+    setStatus('Connection lost. Reconnecting…', 'busy');
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    if (mySession !== session) return;
+    try {
+      await openConnection(mySession);
+      return;
+    } catch (err) {
+      log(`Reconnect failed: ${err.message}`);
+    }
+  }
+  if (mySession === session) stop('Lost the trainer. Tap Connect to try again.');
+}
+
+function stop(message = 'Not connected') {
+  wanted = false;
+  session += 1;
+  characteristic?.removeEventListener('characteristicvaluechanged', onPower);
+  characteristic = null;
+  if (device?.gatt.connected) device.gatt.disconnect();
+  samples = [];
+  lastPacketAt = -Infinity;
+  releaseScreen();
+  setButtons();
+  setStatus(message, 'idle');
+  render();
+}
+
+$('connect').addEventListener('click', connect);
+$('disconnect').addEventListener('click', () => {
+  log('Disconnected by you');
+  stop();
+});
+document.addEventListener('visibilitychange', () => {
+  if (wanted) keepScreenOn(); // the browser drops the lock when the tab is hidden
+});
+setInterval(render, 500);
+
+if (!navigator.bluetooth) {
+  $('connect').disabled = true;
+  setStatus('This browser has no Web Bluetooth. Open this page in Chrome on Android over https.', 'idle');
+}
