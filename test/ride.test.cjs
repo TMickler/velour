@@ -48,18 +48,28 @@ const types = { '.html': 'text/html', '.js': 'text/javascript' };
 
     await pursuit(280, 100);
     assert.match(await text('message'), /first best/);
-    assert.equal(await page.locator('#splits tr').count(), 16);
-    const first = await page.evaluate(() => JSON.parse(localStorage.getItem('velour.best')));
+    assert.equal(await page.locator('#splits tr').count(), 8);
+    const first = await page.evaluate(() => JSON.parse(localStorage.getItem('velour.best.2000')));
 
     await pursuit(320, 100, process.env.SHOT);
     assert.match(await text('message'), /New best by/);
     assert.match(await text('gap'), /^−/);
-    const second = await page.evaluate(() => JSON.parse(localStorage.getItem('velour.best')));
+    const second = await page.evaluate(() => JSON.parse(localStorage.getItem('velour.best.2000')));
     assert.ok(second.time < first.time);
 
     await pursuit(250, 100);
     assert.match(await text('message'), /off your best/);
     assert.match(await text('gap'), /^\+/);
+
+    await page.selectOption('#opponent', 'steady');
+    await page.fill('#rivalWatts', '200');
+    await page.dispatchEvent('#rivalWatts', 'change');
+    await pursuit(300, 60);
+    assert.match(await text('message'), /You beat the computer by/);
+    assert.equal(await text('gapLabel'), 's to computer');
+    await pursuit(150, 60);
+    assert.match(await text('message'), /The computer beat you by/);
+    await page.selectOption('#opponent', 'ghost');
 
     const download = page.waitForEvent('download');
     await page.evaluate(() => { navigator.canShare = () => false; });

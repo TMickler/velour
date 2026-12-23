@@ -32,7 +32,7 @@
     #disconnect { background: #30363d; }
     [hidden] { display: none; }
     /* While riding, fit watts, clock, track and numbers on one phone screen. */
-    .riding h1, .riding #disconnect, .riding .live, .riding #message { display: none; }
+    .riding h1, .riding #disconnect, .riding .race, .riding .live, .riding #message { display: none; }
     .riding .power { padding: 0; }
     .riding .power .unit { font-size: 12px; }
     .riding #watts { font-size: 64px; }
@@ -54,13 +54,70 @@
     th { color: #9da7b3; font-weight: 400; }
     h2 { font-size: 16px; margin: 24px 0 8px; }
     label { display: flex; justify-content: space-between; margin: 8px 0; }
-    input[type="number"] { width: 6em; font: inherit; background: #161b22; color: inherit; border: 1px solid #30363d; border-radius: 6px; padding: 6px; }
+    select { width: auto !important; }
+    input[type="number"], select { width: 6em; font: inherit; background: #161b22; color: inherit; border: 1px solid #30363d; border-radius: 6px; padding: 6px; }
     details { margin-top: 16px; color: #9da7b3; font-size: 14px; }
     pre { white-space: pre-wrap; word-break: break-all; }
+
+    /* Tablet in landscape: track on the left, numbers on the right. */
+    @media (orientation: landscape) and (min-width: 900px) {
+      body { max-width: none; padding: 12px 20px; }
+      #dash {
+        display: grid; column-gap: 24px; align-content: start;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        grid-template-areas:
+          "status status"
+          "clock power"
+          "track power"
+          "track numbers"
+          "track live"
+          "message connect"
+          "race laps"
+          "go laps";
+        grid-template-rows: auto auto auto auto auto auto auto 1fr;
+      }
+      #dash > * { margin-top: 0; }
+      #status { grid-area: status; min-height: 0; }
+      #clock { grid-area: clock; font-size: 72px; }
+      #track { grid-area: track; height: calc(100vh - 360px); min-height: 260px; }
+      .power { grid-area: power; align-self: center; }
+      #watts { font-size: 130px; }
+      .race-stats { grid-area: numbers; }
+      .live { grid-area: live; }
+      #message { grid-area: message; }
+      #connect, #disconnect { grid-area: connect; align-self: start; }
+      .race { grid-area: race; }
+      #start, #stop { grid-area: go; align-self: start; }
+      #lapTable { grid-area: laps; align-self: start; }
+      h1 { display: none; }
+      .race { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; }
+      .race label, .race p { margin: 4px 0; gap: 8px; }
+      .race #rivalOptions { display: flex; gap: 24px; align-items: center; }
+      .race #rivalOptions[hidden] { display: none; }
+      .riding #dash {
+        grid-template-areas:
+          "status status"
+          "clock power"
+          "track power"
+          "track numbers"
+          "track connect"
+          "track laps"
+          "go laps";
+        grid-template-rows: auto auto auto auto auto 1fr auto;
+      }
+      .riding #status { font-size: 13px; }
+      .riding #clock { font-size: 80px; line-height: 1.1; }
+      .riding #track { height: calc(100vh - 200px); }
+      .riding #watts { font-size: 120px; }
+      .riding .race-stats b { font-size: 44px; }
+      .riding #lapTable { margin-top: 0; font-size: 14px; }
+      .riding #lapTable td, .riding #lapTable th { padding: 1px 4px; }
+    }
   </style>
 </head>
 <body>
-  <h1>Velour · 4 km pursuit</h1>
+  <h1>Velour · 2 km race</h1>
+  <div id="dash">
   <p id="status" data-state="idle" role="status">Not connected</p>
 
   <div class="power">
@@ -78,20 +135,35 @@
 
   <div id="clock">0:00.00</div>
   <canvas id="track" role="img" aria-label="Velodrome with your position and the ghost's"></canvas>
-  <div class="stats">
+  <div class="stats race-stats">
     <div><b id="speed">0.0</b>km/h</div>
-    <div><b id="gap">--</b>s to ghost</div>
-    <div><b id="lap">1/16</b>lap</div>
-    <div><b id="toGo">4000</b>metres to go</div>
+    <div><b id="gap">--</b><span id="gapLabel">s to ghost</span></div>
+    <div><b id="lap">1/8</b>lap</div>
+    <div><b id="toGo">2000</b>metres to go</div>
   </div>
   <p id="message" role="status">Connect the trainer to start.</p>
-  <button id="start" disabled>Start 4 km</button>
+  <div class="race">
+    <label>Race against
+      <select id="opponent">
+        <option value="ghost">My best (ghost)</option>
+        <option value="steady">Computer: steady</option>
+        <option value="fast">Computer: fast start</option>
+        <option value="strong">Computer: strong finish</option>
+      </select>
+    </label>
+    <div id="rivalOptions" hidden>
+      <label>Computer power (W) <input type="number" id="rivalWatts" value="220" min="80" max="600" step="5" inputmode="numeric"></label>
+      <p>Its finish time: <b id="rivalTime"></b></p>
+    </div>
+  </div>
+  <button id="start" disabled>Start 2 km</button>
   <button id="stop" hidden>Stop ride</button>
 
-  <table>
-    <thead><tr><th>Lap</th><th>Split</th><th>Total</th><th>vs ghost</th></tr></thead>
+  <table id="lapTable">
+    <thead><tr><th>Lap</th><th>Split</th><th>Total</th><th id="vsLabel">vs ghost</th></tr></thead>
     <tbody id="splits"></tbody>
   </table>
+  </div>
 
   <h2>Rides</h2>
   <p>Best: <span id="best"></span><br>Last: <span id="last"></span></p>
@@ -114,7 +186,7 @@
     <pre id="log"></pre>
   </details>
 
-  <script type="module" src="ride.js?v=3"></script>
+  <script type="module" src="ride.js?v=5"></script>
   <script type="module" src="app.js?v=2"></script>
 </body>
 </html>

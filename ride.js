@@ -1,8 +1,10 @@
-// The pursuit screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=2';
+// The race screen: controls the ride, draws the track, stores the best ride.
+import * as sim from './sim.js?v=4';
 
-const BEST_KEY = 'velour.best';
-const LAST_KEY = 'velour.last';
+// Keyed by distance, so earlier 4 km rides are left alone.
+const BEST_KEY = 'velour.best.2000';
+const LAST_KEY = 'velour.last.2000';
+const RACE_KEY = 'velour.race';
 const SETTINGS_KEY = 'velour.settings';
 const COUNTDOWN_S = 5;
 const STALE_MS = 3000;
@@ -16,7 +18,7 @@ let startAt = 0; // performance.now() at the start gun
 let running = false; // true during the countdown and the ride
 let best = load(BEST_KEY);
 let last = load(LAST_KEY);
-let ghost = best; // fixed for the length of a ride, even if the ride beats it
+let rival = null; // ghost or computer; fixed for the length of a ride, even if the ride beats it
 
 function load(key) {
   try {
@@ -59,6 +61,46 @@ function readSettings() {
   return settings;
 }
 
+const racingComputer = () => $('opponent').value !== 'ghost';
+
+function loadRace() {
+  let stored = {};
+  try {
+    stored = JSON.parse(localStorage.getItem(RACE_KEY)) || {};
+  } catch {
+    // keep the defaults
+  }
+  if (stored.opponent === 'ghost' || Object.hasOwn(sim.STYLES, stored.opponent)) $('opponent').value = stored.opponent;
+  if (stored.watts) $('rivalWatts').value = stored.watts;
+}
+
+function chooseRival() {
+  const computer = racingComputer();
+  $('rivalOptions').hidden = !computer;
+  if (computer) {
+    const input = $('rivalWatts');
+    const value = Number(input.value);
+    if (!(value >= Number(input.min) && value <= Number(input.max))) input.value = input.defaultValue;
+    rival = sim.computerRide(Number(input.value), $('opponent').value, readSettings());
+    $('rivalTime').textContent = sim.formatTime(rival.time);
+  } else {
+    rival = best;
+  }
+  const name = computer ? 'computer' : 'ghost';
+  $('gapLabel').textContent = `s to ${name}`;
+  $('vsLabel').textContent = `vs ${name}`;
+}
+
+// The opponent or the rider's figures changed: show the start line again with the new rival.
+function changeRace() {
+  save(SETTINGS_KEY, readSettings());
+  ride = null;
+  $('splits').replaceChildren();
+  chooseRival();
+  save(RACE_KEY, { opponent: $('opponent').value, watts: Number($('rivalWatts').value) });
+  render();
+}
+
 // Latest reading at or before a moment; zero if the trainer has gone quiet.
 function wattsAt(ms) {
   for (let i = readings.length - 1; i >= 0; i -= 1) {
@@ -77,13 +119,13 @@ function setRunning(value) {
   if (value) window.scrollTo(0, 0);
   $('start').hidden = value;
   $('stop').hidden = !value;
-  for (const id of ['riderKg', 'bikeKg', 'cda', 'import']) $(id).disabled = value;
+  for (const id of ['riderKg', 'bikeKg', 'cda', 'opponent', 'rivalWatts', 'import']) $(id).disabled = value;
   $('start').disabled = !connected;
 }
 
 function start() {
   ride = sim.createRide(readSettings());
-  ghost = best;
+  chooseRival();
   startAt = performance.now() + COUNTDOWN_S * 1000;
   setRunning(true);
   message('Get ready. Standing start.');
@@ -123,7 +165,7 @@ function addSplit(i) {
     i + 1,
     (total - (ride.splits[i - 1] ?? 0)).toFixed(2),
     sim.formatTime(total),
-    ghost ? sim.formatGap(total - ghost.splits[i]) : '',
+    rival ? sim.formatGap(total - rival.splits[i]) : '',
   ];
   const row = document.createElement('tr');
   row.append(
@@ -151,6 +193,11 @@ function finish() {
   } else {
     text += ` ${(record.time - best.time).toFixed(2)} s off your best.`;
   }
+  if (racingComputer()) {
+    const margin = record.time - rival.time;
+    const by = `${Math.abs(margin).toFixed(2)} s`;
+    text += margin < 0 ? ` You beat the computer by ${by}.` : ` The computer beat you by ${by}.`;
+  }
   message(text);
   renderRecords();
 }
@@ -177,7 +224,7 @@ function drawTrack() {
   g.setTransform(scale, 0, 0, scale, 0, 0);
   g.clearRect(0, 0, width, height);
 
-  const margin = 14;
+  const margin = Math.max(14, height * 0.05);
   const trackW = sim.STRAIGHT_M + 2 * sim.BEND_R;
   const k = Math.min((width - 2 * margin) / trackW, (height - 2 * margin) / (2 * sim.BEND_R));
   const at = (d) => {
@@ -185,29 +232,33 @@ function drawTrack() {
     return [width / 2 + p.x * k, height / 2 + p.y * k];
   };
 
+  const bold = Math.max(1, k / 4.5); // thicker lines and bigger riders on a tablet
   g.beginPath();
   for (let d = 0; d <= sim.LAP_M; d += 2) g.lineTo(...at(d));
   g.closePath();
   g.lineJoin = 'round';
   g.strokeStyle = '#8b6b47';
-  g.lineWidth = 18;
+  g.lineWidth = 18 * bold;
   g.stroke();
   g.strokeStyle = '#1f6feb'; // the blue band at the inside edge is the racing line here
-  g.lineWidth = 2;
+  g.lineWidth = 2 * bold;
   g.stroke();
 
   const [lineX, lineY] = at(0);
   g.fillStyle = '#fff';
-  g.fillRect(lineX - 1.5, lineY - 9, 3, 18);
+  g.fillRect(lineX - 1.5 * bold, lineY - 9 * bold, 3 * bold, 18 * bold);
 
   const dot = (d, colour) => {
     g.beginPath();
-    g.arc(...at(d), 7, 0, 2 * Math.PI);
+    g.arc(...at(d), 7 * bold, 0, 2 * Math.PI);
     g.fillStyle = colour;
     g.fill();
   };
   const shown = ride ?? { t: 0, d: 0 };
-  if (ghost) dot(sim.distanceAtTime(ghost.trace, shown.t), 'rgba(230, 237, 243, 0.45)');
+  if (rival) {
+    const colour = racingComputer() ? '#d29922' : 'rgba(230, 237, 243, 0.45)';
+    dot(sim.distanceAtTime(rival.trace, shown.t), colour);
+  }
   dot(shown.d, '#f85149');
 }
 
@@ -220,7 +271,7 @@ function render() {
   $('lap').textContent = `${Math.min(sim.LAPS, Math.floor(d / sim.LAP_M) + 1)}/${sim.LAPS}`;
   $('toGo').textContent = Math.ceil(sim.RACE_M - d);
 
-  const gap = ghost && d > 0 ? t - sim.timeAtDistance(ghost.trace, d) : null;
+  const gap = rival && d > 0 ? t - sim.timeAtDistance(rival.trace, d) : null;
   $('gap').textContent = gap === null ? '--' : sim.formatGap(gap);
   $('gap').dataset.state = gap === null ? '' : gap > 0 ? 'behind' : 'ahead';
   drawTrack();
@@ -261,12 +312,13 @@ async function importRecord(event) {
   event.target.value = '';
   if (!file) return;
   const record = sim.parseRecord(await file.text());
-  if (!record) return message('That file is not a Velour ride.');
+  if (!record) return message('That file is not a Velour 2 km ride.');
   if (best && record.time >= best.time && !confirm('This ride is not faster than your best. Replace it anyway?')) return;
-  best = ghost = record;
+  best = record;
   save(BEST_KEY, record);
+  $('opponent').value = 'ghost';
   renderRecords();
-  render();
+  changeRace();
   message('Imported. This ride is now your ghost.');
 }
 
@@ -290,8 +342,8 @@ $('exportCsv').addEventListener('click', () => exportRecord(best, 'csv'));
 $('exportLast').addEventListener('click', () => exportRecord(last, 'csv'));
 $('copyBest').addEventListener('click', copyBest);
 $('import').addEventListener('change', importRecord);
-for (const id of ['riderKg', 'bikeKg', 'cda']) {
-  $(id).addEventListener('change', () => save(SETTINGS_KEY, readSettings()));
+for (const id of ['riderKg', 'bikeKg', 'cda', 'opponent', 'rivalWatts']) {
+  $(id).addEventListener('change', changeRace);
 }
 window.addEventListener('resize', drawTrack);
 setInterval(() => {
@@ -300,5 +352,7 @@ setInterval(() => {
 }, 250);
 
 loadSettings();
+loadRace();
+chooseRival();
 renderRecords();
 render();

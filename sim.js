@@ -1,7 +1,7 @@
 // Pure simulation: no DOM, no Bluetooth, so it can be tested in Node.
 
 export const LAP_M = 250;
-export const RACE_M = 4000;
+export const RACE_M = 2000;
 export const LAPS = RACE_M / LAP_M;
 
 const G = 9.81;
@@ -65,6 +65,21 @@ export function advance(ride, toT, powerAt) {
     }
   }
   return ride;
+}
+
+// How a computer rider spreads its effort, as a multiple of its power
+// at a given fraction of the distance. Each averages about 1.
+export const STYLES = {
+  steady: () => 1,
+  fast: (done) => 1.15 - 0.3 * done, // goes out hard, then fades
+  strong: (done) => 0.85 + 0.3 * done, // builds to the finish
+};
+
+// A computer rider's whole race, in the same shape as a saved ride so it can be raced like a ghost.
+export function computerRide(watts, style, settings) {
+  const ride = createRide(settings);
+  advance(ride, 3600, () => watts * STYLES[style](ride.d / RACE_M));
+  return toRecord(ride, new Date(0).toISOString());
 }
 
 // Linear interpolation in a trace: find column `out` where column `key` equals x.
