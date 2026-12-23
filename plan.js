@@ -1,5 +1,5 @@
 // The training plan: what to ride, in order, and what counts as done. Pure, so it runs in Node tests.
-import { WORKOUTS, RAMP_TEST, totalSeconds } from './workouts.js?v=23';
+import { WORKOUTS, RAMP_TEST, totalSeconds } from './workouts.js?v=24';
 
 const workout = (id, why) => ({ kind: 'workout', id, why });
 const race = (opponent, pct, why) => ({ kind: 'race', opponent, pct, why });

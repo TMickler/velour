@@ -37,6 +37,11 @@ let stall = false;
     const took = Date.now() - started;
     assert.ok(await page.isVisible('#watts'), 'the app opened');
     assert.ok(took < 12000, `opened in ${took} ms`);
+    await page.click('[data-page=settingsPage]');
+    await page.waitForFunction(() => /ASKED answered from saved copy in 3/.test(document.querySelector('#launches').textContent));
+    const log = await page.textContent('#launches');
+    assert.match(log, /PAGE  browser, visible, with worker: page started 0\.0s.*drawn.*loaded|PAGE  browser, visible, with worker: page started 0\.0s.*loaded.*drawn/);
+    
     assert.deepEqual(errors, []);
     console.log(`stall test passed (opened in ${(took / 1000).toFixed(1)} s with the network hung)`);
   } finally {
