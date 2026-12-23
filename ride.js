@@ -1,13 +1,15 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=25';
-import * as trainer from './control.js?v=25';
-import { getFtp } from './ftp.js?v=25';
-import * as mark from './markings.js?v=25';
-import { drawRiderView } from './view3d.js?v=25';
-import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=25';
-import { addEntry, seedHistory } from './history.js?v=25';
-import * as pack from './field.js?v=25';
-import * as sound from './sound.js?v=25';
+import * as sim from './sim.js?v=26';
+import * as trainer from './control.js?v=26';
+import { getFtp } from './ftp.js?v=26';
+import * as mark from './markings.js?v=26';
+import { drawRiderView } from './view3d.js?v=26';
+import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=26';
+import { addEntry, seedHistory } from './history.js?v=26';
+import * as pack from './field.js?v=26';
+import * as sound from './sound.js?v=26';
+
+const BOARD_EARLY_M = 50; // how far before the line the coach's lap board changes
 
 // Keyed by distance, so earlier 4 km rides are left alone.
 const BEST_KEY = 'velour.best.2000';
@@ -100,6 +102,8 @@ function chooseRival() {
     $('rivalPower').textContent = `${watts} W`;
     $('rivalPctLabel').textContent = racingField() ? 'Field strength (% of your FTP)' : 'Computer effort (% of FTP)';
     $('rivalTimeRow').hidden = racingField();
+    $('fieldHint').hidden = !racingField();
+    $('fieldHint').textContent = `Ease off on a wheel and you stay on it. Go over ${Math.round(watts * pack.PASS_AT)} W to come past.`;
     if (racingField()) {
       rival = null;
     } else {
@@ -366,7 +370,8 @@ function drawTrack() {
   const rivalColour = racingComputer() ? '#f0b429' : '#c9d4e0';
   const others = field ? field.riders.filter((r) => !r.you) : [];
   if (!overhead) {
-    const lapsToGo = Math.max(0, sim.LAPS - Math.floor(shown.d / sim.LAP_M));
+    // The coach's board shows the laps left at the line you are coming to, from the last bend on.
+    const lapsToGo = Math.max(0, sim.LAPS - Math.floor((shown.d + BOARD_EARLY_M) / sim.LAP_M));
     const riders = field
       ? others.map((r) => ({ d: r.pos, offset: 0.4 + r.laneNow * pack.LANE_M, colour: r.colour }))
       : rival ? [{ d: rivalD, offset: 1.3, colour: rivalColour }] : [];

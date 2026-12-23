@@ -71,7 +71,7 @@ const fakeTrainer = () => {
     const run = (s) => page.clock.runFor(s * 1000);
     const last = () => page.evaluate(() => window.writes.at(-1));
     const erg = (watts) => [0x05, watts & 0xff, watts >> 8];
-    const flat = [0x11, 0, 0, 0, 0, 22, 14];
+    const flat = [0x11, 0, 0, 0, 0, 22, 30];
 
     await page.click('#connect');
     await run(3);

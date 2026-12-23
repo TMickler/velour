@@ -21,7 +21,7 @@ const follower = (field) => () => {
 test('drafting saves most close up and fades with distance', () => {
   assert.ok(draftFactor(0.5) < 0.75);
   assert.ok(draftFactor(2) > draftFactor(0.5));
-  assert.ok(draftFactor(10) > 0.98);
+  assert.ok(draftFactor(30) > 0.98);
   assert.equal(draftFactor(-1), 1, 'side by side');
   assert.ok(draftFactor(0.5, 3) < draftFactor(0.5, 1));
 });
@@ -60,13 +60,36 @@ test('a field race finishes, keeps together, and nobody rides through anybody', 
   assert.ok(order[0].ride.t < 200 && order[0].ride.t > 130, `winner took ${order[0].ride.t}`);
 });
 
-test('holding a wheel is faster than the same average power alone', () => {
-  const field = createField({ watts: 250, settings, seed: 52 });
-  const follow = follower(field);
-  for (let t = 1; !field.you.ride.finished && t < 400; t += 1) advanceField(field, t, follow);
-  const avg = field.you.ride.joules / field.you.ride.t;
-  const alone = sim.advance(sim.createRide(settings), 400, () => avg);
-  assert.ok(field.you.ride.t < alone.t - 3, `${field.you.ride.t.toFixed(1)} s at ${avg.toFixed(0)} W vs ${alone.t.toFixed(1)} s alone`);
+test('easing off on a wheel is faster than the same average power alone', () => {
+  for (const seed of [1, 2, 3, 4, 5, 52]) {
+    const field = createField({ watts: 250, settings, seed });
+    const power = () => (field.t < 6 ? 320 : field.you.draft < 0.9 ? 190 : 260);
+    for (let t = 1; !field.you.ride.finished && t < 400; t += 1) advanceField(field, t, power);
+    const avg = field.you.ride.joules / field.you.ride.t;
+    const alone = sim.advance(sim.createRide(settings), 400, () => avg);
+    assert.ok(field.you.ride.t < alone.t - 3, `seed ${seed}: ${field.you.ride.t.toFixed(1)} s at ${avg.toFixed(0)} W vs ${alone.t.toFixed(1)} s alone`);
+  }
+});
+
+// This rider never reacts to anything. Without help holding a wheel it drafted about 9% of the time.
+test('uneven power still holds a wheel, and a clear push comes past it', () => {
+  let on = 0;
+  let total = 0;
+  for (let seed = 1; seed <= 10; seed += 1) {
+    const field = createField({ watts: 185, settings, seed });
+    for (let t = 1; field.you.ride.d < 1700; t += 1) {
+      const watts = t < 8 ? 270 : 165 + 25 * Math.sin(t * 1.7);
+      advanceField(field, t, () => watts);
+      if (t < 15) continue;
+      total += 1;
+      if (field.you.draft < 0.9) on += 1;
+    }
+  }
+  assert.ok(on / total > 0.45, `on a wheel ${((100 * on) / total).toFixed(0)}% of the time`);
+
+  const field = createField({ watts: 185, settings, seed: 1 });
+  for (let t = 1; t <= 90; t += 1) advanceField(field, t, () => (t < 8 ? 270 : t < 50 ? 165 : 300));
+  assert.equal(position(field), 1);
 });
 
 test('a much stronger rider wins', () => {

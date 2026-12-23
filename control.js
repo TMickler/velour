@@ -20,15 +20,18 @@ export function powerCommand(watts) {
   return new Uint8Array(view.buffer);
 }
 
-// A flat timber track: no wind, no gradient, Crr 0.0022, wind coefficient 0.14 kg/m.
-// On a wheel, `draft` (the share of air drag still felt) makes the pedals lighter.
+// A flat timber track: no wind, no gradient, Crr 0.0022. The wind coefficient is about twice a real
+// track rider's (0.14 kg/m), so the trainer's wheel turns slower and there are gears to spare. Race speed
+// comes from watts alone, so this changes the feel and not the result.
+// On a wheel, `draft` (the share of air drag still felt) makes the pedals a little lighter: half the real
+// effect, or it would take those gears away again.
 export function flatCommand(draft = 1) {
   const view = new DataView(new ArrayBuffer(7));
   view.setUint8(0, SET_SIMULATION);
   view.setInt16(1, 0, true); // wind, 0.001 m/s
   view.setInt16(3, 0, true); // grade, 0.01 %
   view.setUint8(5, 22); // Crr, 0.0001
-  view.setUint8(6, Math.round(14 * draft)); // wind coefficient, 0.01 kg/m
+  view.setUint8(6, Math.round(30 * (1 + draft) / 2)); // wind coefficient, 0.01 kg/m
   return new Uint8Array(view.buffer);
 }
 

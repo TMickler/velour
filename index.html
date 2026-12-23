@@ -40,7 +40,7 @@
   </script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=25">
+  <link rel="stylesheet" href="style.css?v=26">
 </head>
 <body data-phase="setup">
   <div id="crash" role="alert" hidden></div>
@@ -104,6 +104,7 @@
           <label><span id="rivalPctLabel">Computer effort (% of FTP)</span> <input type="number" id="rivalPct" value="100" min="60" max="160" step="5" inputmode="numeric"></label>
           <label>Its power <b id="rivalPower"></b></label>
           <label id="rivalTimeRow">Its finish time <b id="rivalTime"></b></label>
+          <p id="fieldHint" hidden></p>
         </div>
       </div>
       <div class="lap-box">
@@ -269,15 +270,15 @@
     </details>
   </main>
 
-  <script type="module" src="ride.js?v=25"></script>
-  <script type="module" src="app.js?v=25"></script>
-  <script type="module" src="intervals.js?v=25"></script>
-  <script type="module" src="progress.js?v=25"></script>
-  <script type="module" src="cardio.js?v=25"></script>
-  <script type="module" src="backup.js?v=25"></script>
-  <script type="module" src="training.js?v=25"></script>
-  <script type="module" src="update.js?v=25"></script>
-  <script type="module" src="launches.js?v=25"></script>
+  <script type="module" src="ride.js?v=26"></script>
+  <script type="module" src="app.js?v=26"></script>
+  <script type="module" src="intervals.js?v=26"></script>
+  <script type="module" src="progress.js?v=26"></script>
+  <script type="module" src="cardio.js?v=26"></script>
+  <script type="module" src="backup.js?v=26"></script>
+  <script type="module" src="training.js?v=26"></script>
+  <script type="module" src="update.js?v=26"></script>
+  <script type="module" src="launches.js?v=26"></script>
   <script>
     // Remove the offline worker earlier versions installed (see sw.js). Only ours: other apps share this origin.
     navigator.serviceWorker?.getRegistration().then((r) => {

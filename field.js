@@ -1,11 +1,12 @@
 // A scratch race: you and a field of computer riders, all on one track, with drafting.
 // Pure, so it runs in Node tests.
-import * as sim from './sim.js?v=25';
+import * as sim from './sim.js?v=26';
 
 export const BIKE_M = 1.8; // front wheel to back wheel
 export const LANE_M = 0.9; // one rider's width up the banking
 const BESIDE_M = BIKE_M + 0.1; // closer than this, wheels overlap and riders must be side by side
 const SEE_M = 60; // a rider further ahead than this is a break, not a wheel to sit on
+const YOUR_TURN_S = 5; // on the front, before someone comes through to take over
 const START_S = 6; // everyone goes hard off the line
 
 const NAMES = ['Ana', 'Bruno', 'Carla', 'Diego', 'Elena', 'Felipe', 'Gabi', 'Hugo'];
@@ -15,7 +16,7 @@ const COLOURS = ['#f0b429', '#3fb950', '#a371f7', '#58a6ff', '#f0f3f6', '#f778ba
 // `inLine` riders in a close line ahead shelter a little more than one.
 export function draftFactor(gap, inLine = 1) {
   if (!(gap > -0.3)) return 1;
-  const saving = (0.33 + 0.04 * Math.min(2, inLine - 1)) * Math.exp(-Math.max(0, gap) / 3);
+  const saving = (0.33 + 0.04 * Math.min(2, inLine - 1)) * Math.exp(-Math.max(0, gap) / 7);
   return 1 - saving;
 }
 
@@ -57,7 +58,7 @@ export function createField({ watts, settings, count = 6, seed = Date.now() }) {
   for (const [i, r] of riders.entries()) {
     Object.assign(r, { pos: 0, lane: i, laneNow: i, draft: 1, rolled: 0 });
   }
-  return { t: 0, riders, you: riders[0], rand };
+  return { t: 0, riders, you: riders[0], rand, watts, yourWatts: 0 };
 }
 
 const ahead = (r, others, test) => {
@@ -84,7 +85,7 @@ function placeLanes(field, dt) {
     const clash = (o) => {
       const now = o.pos - r.pos;
       const soon = now + (o.ride.v - r.ride.v) * 0.8;
-      return Math.abs(now) < BESIDE_M || (now > 0 && soon < BESIDE_M);
+      return Math.abs(now) < BESIDE_M || (now > 0 && soon < BESIDE_M && !(r.you && now > BESIDE_M && !passing(field)));
     };
     while (placed.some((o) => clash(o) && Math.abs(o.lane - lane) < 0.9)) lane += 1;
     r.lane = lane;
@@ -127,6 +128,11 @@ function decide(field, r, dt) {
     if (r.timer < r.attackFor) return Math.min(maxPower, r.cp * r.attackPower);
     r.mode = 'ride';
   }
+  if (r.mode === 'relieve') {
+    // Coming through to take over from you: keep at it until there is a wheel for you to sit on.
+    if (r.pos < field.you.pos + BIKE_M + 0.3 && r.timer < 12) return Math.min(maxPower, r.cp * 1.4);
+    r.mode = 'ride';
+  }
   if (r.mode === 'swing') {
     // Drift up and back until the line has gone past, then join the back of it.
     if (behind.length && r.timer < 25) return r.cp * 0.7;
@@ -149,12 +155,13 @@ function decide(field, r, dt) {
     }
     return r.cp * (0.98 + 0.1 * (ride.d / sim.RACE_M)); // a short turn on the front can be above CP
   }
-  // A rider sat on you for long enough comes round.
+  // Your turn on the front is short: then whoever is on your wheel comes through.
   if (wheel.you && !ahead(wheel, field.riders, (o) => o.pos - wheel.pos < SEE_M)) {
     if (r.mode !== 'wait') Object.assign(r, { mode: 'wait', timer: 0 });
-    if (r.timer > r.pullFor) {
-      Object.assign(r, { mode: 'attack', timer: 0, attackFor: 6, attackPower: 1.2 });
-      return r.cp * 1.2;
+    const coming = field.riders.some((o) => o.mode === 'relieve');
+    if (r.timer > YOUR_TURN_S && !coming) {
+      Object.assign(r, { mode: 'relieve', timer: 0 });
+      return Math.min(maxPower, r.cp * 1.4);
     }
   } else if (r.mode !== 'ride') {
     Object.assign(r, { mode: 'ride', timer: 0 });
@@ -164,18 +171,39 @@ function decide(field, r, dt) {
   // Alongside: ease off a little and slot in behind. Otherwise close up to the wheel.
   const target = gap < 0 ? wheel.ride.v - 0.4 : wheel.ride.v + Math.max(-1.5, Math.min(gap > 5 ? 3 : 1.5, (gap - 0.6) * 0.6));
   const want = sim.powerFor(ride.v, target, 1.5, ride.settings, r.draft);
-  const cap = gap > 5 ? Math.min(maxPower, r.cp * 1.3) : maxPower;
-  return Math.max(0, Math.min(cap, want));
+  const cap = gap > 5 ? Math.min(maxPower, r.cp * 1.3) : Math.min(maxPower, r.cp * 1.5);
+  return Math.max(-100, Math.min(cap, want)); // below zero: leaning on the pedals
 }
 
-function stepRider(r, watts, dt) {
+// Help with holding a wheel. Power read once a second is too coarse to judge half a metre by, so near a
+// wheel you are kept HOLD_M behind it: given up to 30% more than you push, or held back as if leaning on
+// the pedals. Push clearly above the field's typical power and you come past; ease right off and you drop away.
+const HOLD_M = 1;
+const HOLD_WITHIN_M = 8;
+const HOLD_BACK_W = 150;
+export const PASS_AT = 1.2; // times the field's typical power
+const SPRINT_M = 300;
+const passing = (field) => field.yourWatts > field.watts * PASS_AT || sim.RACE_M - field.you.ride.d < SPRINT_M;
+
+function holdWheel(field, watts) {
+  const you = field.you;
+  if (field.t < START_S || watts <= 0) return watts;
+  const wheel = ahead(you, field.riders, (o) => o.mode !== 'swing' && !o.ride.finished && o.pos - you.pos > BIKE_M - 0.3);
+  const gap = wheel ? wheel.pos - BIKE_M - you.pos : Infinity;
+  if (gap > HOLD_WITHIN_M) return watts;
+  const target = wheel.ride.v + Math.max(-0.6, Math.min(1, (gap - HOLD_M) * 0.5));
+  const want = sim.powerFor(you.ride.v, target, 1.5, you.ride.settings, you.draft);
+  return Math.max(passing(field) ? watts : -HOLD_BACK_W, Math.min(watts * 1.3, want));
+}
+
+function stepRider(r, watts, dt, drive = watts) {
   const { ride } = r;
   if (ride.finished) {
     // Rolling on past the line, easing up.
     ride.v *= 1 - 0.15 * dt;
     r.rolled += ride.v * dt;
   } else {
-    sim.advance(ride, ride.t + sim.STEP_S, () => watts, () => r.draft);
+    sim.advance(ride, ride.t + sim.STEP_S, () => watts, () => r.draft, () => drive);
   }
   r.watts = watts;
   r.pos = ride.d + r.rolled;
@@ -189,13 +217,15 @@ export function advanceField(field, toT, powerAt) {
     setDrafts(field);
     // Everyone decides from the same moment, then everyone moves.
     const yourWatts = powerAt(field.t);
+    field.yourWatts = yourWatts;
+    const drive = holdWheel(field, yourWatts);
     const plans = field.riders.map((r) => (r.you ? yourWatts : decide(field, r, dt)));
     field.riders.forEach((r, i) => {
       if (!r.you) {
         const over = plans[i] - r.cp;
         r.wBal = Math.min(r.wMax, Math.max(0, r.wBal - (over > 0 ? over : over * 0.4) * dt));
       }
-      stepRider(r, plans[i], dt);
+      stepRider(r, plans[i], dt, r.you ? drive : plans[i]);
     });
     field.t += dt;
   }
