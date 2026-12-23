@@ -1,9 +1,9 @@
 // Offline support. Always tries the network first, so updates appear as soon as you are online.
-const CACHE = 'velour-v10';
+const CACHE = 'velour-v12';
 const FILES = [
-  './', 'style.css?v=10', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
-  ...['ride', 'app', 'intervals', 'progress', 'sim', 'view3d', 'speech', 'history', 'control', 'ftp', 'workouts', 'power']
-    .map((name) => `${name}.js?v=10`),
+  './', 'style.css?v=12', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
+  ...['ride', 'app', 'intervals', 'progress', 'sim', 'view3d', 'speech', 'history', 'control', 'ftp', 'workouts', 'power', 'markings']
+    .map((name) => `${name}.js?v=12`),
 ];
 
 self.addEventListener('install', (event) => {

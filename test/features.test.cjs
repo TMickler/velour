@@ -78,6 +78,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     await page.click('#start');
     await run(8);
     assert.equal(await page.evaluate(() => window.spoken.length), count, 'speech can be switched off');
+    if (shots) await page.screenshot({ path: `${shots}/overhead.png` });
     assert.deepEqual(errors, []);
     await context.close();
 

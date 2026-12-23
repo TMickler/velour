@@ -1,10 +1,11 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=10';
-import * as trainer from './control.js?v=10';
-import { getFtp } from './ftp.js?v=10';
-import { drawRiderView } from './view3d.js?v=10';
-import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=10';
-import { addEntry, seedHistory } from './history.js?v=10';
+import * as sim from './sim.js?v=12';
+import * as trainer from './control.js?v=12';
+import { getFtp } from './ftp.js?v=12';
+import * as mark from './markings.js?v=12';
+import { drawRiderView } from './view3d.js?v=12';
+import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=12';
+import { addEntry, seedHistory } from './history.js?v=12';
 
 // Keyed by distance, so earlier 4 km rides are left alone.
 const BEST_KEY = 'velour.best.2000';
@@ -316,20 +317,40 @@ function drawTrack() {
   };
 
   const bold = Math.min(2, Math.max(1, k / 4.5)); // thicker lines and bigger riders on a tablet
-  g.beginPath();
-  for (let d = 0; d <= sim.LAP_M; d += 2) g.lineTo(...at(d));
-  g.closePath();
-  g.lineJoin = 'round';
-  g.strokeStyle = '#8b6b47';
-  g.lineWidth = 18 * bold;
-  g.stroke();
-  g.strokeStyle = '#1f6feb'; // the blue band at the inside edge is the racing line here
-  g.lineWidth = 2 * bold;
-  g.stroke();
-
-  const [lineX, lineY] = at(0);
-  g.fillStyle = '#fff';
-  g.fillRect(lineX - 1.5 * bold, lineY - 9 * bold, 3 * bold, 18 * bold);
+  // A point pushed `out` pixels towards the outside of the track.
+  const beside = (d, out) => {
+    const [x, y] = at(d);
+    const [ax, ay] = at(d - 0.5);
+    const [bx, by] = at(d + 0.5);
+    const length = Math.hypot(bx - ax, by - ay);
+    return [x - ((by - ay) / length) * out, y + ((bx - ax) / length) * out];
+  };
+  const wide = 22 * bold; // the track is drawn wider than scale so the lines can be told apart
+  const up = (metres) => (metres / mark.TRACK_WIDTH - 0.3) * wide;
+  const loop = (metres, thickness, colour) => {
+    g.beginPath();
+    for (let d = 0; d <= sim.LAP_M; d += 2) g.lineTo(...beside(d, up(metres)));
+    g.closePath();
+    g.lineJoin = 'round';
+    g.strokeStyle = colour;
+    g.lineWidth = thickness;
+    g.stroke();
+  };
+  const across = (d, metres, thickness, colour) => {
+    g.beginPath();
+    g.moveTo(...beside(d, up(0)));
+    g.lineTo(...beside(d, up(metres)));
+    g.strokeStyle = colour;
+    g.lineWidth = thickness;
+    g.stroke();
+  };
+  loop(mark.TRACK_WIDTH / 2, wide, mark.COLOURS.timber);
+  loop(-mark.BAND_WIDTH / 2, (mark.BAND_WIDTH / mark.TRACK_WIDTH) * wide + 1, mark.COLOURS.band);
+  for (const line of mark.LINES) loop(line.at, 1.2 * bold, line.colour);
+  for (const d of mark.PURSUIT_AT_M) across(d, mark.TRACK_WIDTH / 2, 2 * bold, mark.COLOURS.red);
+  across(mark.TWO_HUNDRED_AT_M, mark.TRACK_WIDTH, 1.5 * bold, mark.COLOURS.white);
+  across(mark.FINISH_AT_M, mark.TRACK_WIDTH, 4 * bold, mark.COLOURS.white);
+  across(mark.FINISH_AT_M, mark.TRACK_WIDTH, 1 * bold, mark.COLOURS.black);
 
   const dot = (d, colour) => {
     g.beginPath();

@@ -1,11 +1,12 @@
 // Rider's-eye view of the 250 m track, drawn in perspective on a 2D canvas.
-import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=10';
+import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=12';
+import * as mark from './markings.js?v=12';
 
-const INNER = -1.5; // metres right of the racing line: the inside edge
-const OUTER = 5.5; // the top of the banking
-// Gentler than a real 250 m track (about 12 and 42 degrees): a flat screen exaggerates the rise.
-const STRAIGHT_BANK = 13;
-const BEND_BANK = 30;
+const INNER = -0.5; // metres right of the rider's line: the inner edge of the track
+const OUTER = INNER + mark.TRACK_WIDTH; // the top of the banking
+// A typical 250 m timber track.
+const STRAIGHT_BANK = 12;
+const BEND_BANK = 42;
 const CORE_INSET_M = 10; // full banking starts this far into a bend
 const EASE_M = STRAIGHT_M / 2 + CORE_INSET_M; // and eases away until the middle of the straight
 
@@ -84,100 +85,226 @@ function quad(g, points, colour) {
   g.stroke();
 }
 
-// A simple side-on-from-behind cyclist, `at` being the spot where the tyre meets the boards.
-function drawRival(g, at, colour) {
-  const m = at.scale;
-  const { x, y } = at;
-  g.strokeStyle = '#11151b';
-  g.lineWidth = Math.max(1.5, 0.07 * m);
-  g.beginPath();
-  g.ellipse(x, y - 0.34 * m, 0.05 * m, 0.34 * m, 0, 0, 2 * Math.PI);
-  g.stroke();
+// How far into a turn the track is at d: 0 on the straight, 1 in the middle of a bend.
+export const turning = (d) => (bankAt(d) * 180 / Math.PI - STRAIGHT_BANK) / (BEND_BANK - STRAIGHT_BANK);
+
+const RIVAL_LEAN = (28 * Math.PI) / 180; // how far a rider tips into a bend, as seen on screen
+const BIKE_LEAN = (11 * Math.PI) / 180; // less for your own bars, to keep them readable
+
+// A line through points, round at the joints, used for limbs and tubing.
+function stroke(g, points, width, colour) {
   g.strokeStyle = colour;
+  g.lineWidth = width;
   g.lineCap = 'round';
-  g.lineWidth = Math.max(2, 0.13 * m);
+  g.lineJoin = 'round';
   g.beginPath();
-  g.moveTo(x - 0.14 * m, y - 0.4 * m);
-  g.lineTo(x - 0.1 * m, y - 0.95 * m);
-  g.lineTo(x + 0.1 * m, y - 0.95 * m);
-  g.lineTo(x + 0.14 * m, y - 0.4 * m);
+  for (const [x, y] of points) g.lineTo(x, y);
   g.stroke();
-  g.fillStyle = colour;
-  g.beginPath();
-  g.ellipse(x, y - 1.15 * m, 0.24 * m, 0.3 * m, 0, 0, 2 * Math.PI);
-  g.fill();
-  g.beginPath();
-  g.arc(x, y - 1.52 * m, 0.13 * m, 0, 2 * Math.PI);
-  g.fill();
 }
 
-function drawHandlebars(g, width, height) {
-  const w = Math.min(width, height * 1.6);
-  const cx = width / 2;
-  g.strokeStyle = '#05070a';
-  g.lineCap = 'round';
-  g.lineWidth = Math.max(5, w * 0.018);
+// The other rider seen from behind, `at` being where the tyre meets the boards.
+// `tilt` is in radians, negative leaning left. `crank` turns the pedals.
+function drawRival(g, at, colour, tilt, crank) {
+  const m = at.scale;
+  g.save();
+  g.translate(at.x, at.y);
+  g.rotate(tilt);
+  const p = (x, y) => [x * m, -y * m];
+  g.fillStyle = '#0b0e12'; // tyre
   g.beginPath();
-  g.moveTo(cx - w * 0.17, height + 8);
-  g.quadraticCurveTo(cx - w * 0.19, height - w * 0.08, cx - w * 0.1, height - w * 0.055);
-  g.lineTo(cx + w * 0.1, height - w * 0.055);
-  g.quadraticCurveTo(cx + w * 0.19, height - w * 0.08, cx + w * 0.17, height + 8);
-  g.stroke();
+  g.ellipse(0, -0.34 * m, 0.035 * m, 0.34 * m, 0, 0, 2 * Math.PI);
+  g.fill();
+  for (const side of [-1, 1]) {
+    const lift = 0.09 * Math.sin(crank + (side > 0 ? Math.PI : 0));
+    const foot = p(side * 0.11, 0.3 + lift);
+    const knee = p(side * 0.17, 0.62 + lift * 0.8);
+    stroke(g, [p(side * 0.11, 0.98), knee], 0.14 * m, '#141922'); // thigh in shorts
+    stroke(g, [knee, foot], 0.09 * m, '#c8ced8'); // shin in sock
+    stroke(g, [foot, p(side * 0.11, 0.25 + lift)], 0.08 * m, '#0b0e12'); // shoe
+  }
+  stroke(g, [p(0, 0.66), p(0, 0.98)], 0.05 * m, '#2b313c'); // seat post
+  g.fillStyle = colour; // back
   g.beginPath();
-  g.moveTo(cx, height - w * 0.055);
-  g.lineTo(cx, height + 8);
-  g.stroke();
+  g.moveTo(...p(-0.13, 0.95));
+  g.quadraticCurveTo(...p(-0.3, 1.25), ...p(-0.22, 1.42));
+  g.quadraticCurveTo(...p(0, 1.56), ...p(0.22, 1.42));
+  g.quadraticCurveTo(...p(0.3, 1.25), ...p(0.13, 0.95));
+  g.closePath();
+  g.fill();
+  for (const side of [-1, 1]) stroke(g, [p(side * 0.2, 1.38), p(side * 0.27, 1.1)], 0.08 * m, colour); // arms
+  g.fillStyle = '#141922';
+  g.beginPath();
+  g.ellipse(0, -0.98 * m, 0.15 * m, 0.1 * m, 0, 0, 2 * Math.PI); // shorts and saddle
+  g.fill();
+  g.fillStyle = '#e6edf3'; // helmet
+  g.beginPath();
+  g.ellipse(0, -1.58 * m, 0.13 * m, 0.12 * m, 0, 0, 2 * Math.PI);
+  g.fill();
+  stroke(g, [p(0, 1.68), p(0, 1.5)], 0.025 * m, colour);
+  g.restore();
+}
+
+// Your own front end: track drops (no brakes), stem, front wheel, and your gloved hands.
+// Drawn around (0, 0) at the bottom centre of the view; u sets the size.
+function drawBike(g, width, height, d, tilt) {
+  const u = Math.min(width, height * 1.5);
+  g.save();
+  g.translate(width / 2, height + u * 0.12); // pivot below the screen, like the tyre contact
+  g.rotate(tilt);
+  g.translate(0, -u * 0.12);
+  const P = (x, y) => [x * u, y * u];
+  const metal = g.createLinearGradient(-0.03 * u, 0, 0.03 * u, 0);
+  metal.addColorStop(0, '#3a414c');
+  metal.addColorStop(0.45, '#c9d1dc');
+  metal.addColorStop(1, '#2b313a');
+
+  // Front wheel stretching away under the bars, with the tread rushing past.
+  g.fillStyle = '#07090c';
+  g.beginPath();
+  g.moveTo(...P(-0.022, -0.02));
+  g.quadraticCurveTo(...P(-0.018, -0.2), ...P(0, -0.215));
+  g.quadraticCurveTo(...P(0.018, -0.2), ...P(0.022, -0.02));
+  g.closePath();
+  g.fill();
+  g.setLineDash([0.012 * u, 0.018 * u]);
+  g.lineDashOffset = d * u * 0.02;
+  stroke(g, [P(0, -0.02), P(0, -0.205)], 0.008 * u, '#3b434f');
+  g.setLineDash([]);
+  for (const side of [-1, 1]) stroke(g, [P(side * 0.03, 0.04), P(side * 0.02, -0.075)], 0.014 * u, '#b3302b'); // fork
+
+  // Stem and clamp.
+  g.fillStyle = metal;
+  g.beginPath();
+  g.moveTo(...P(-0.026, 0.06));
+  g.lineTo(...P(-0.017, -0.082));
+  g.lineTo(...P(0.017, -0.082));
+  g.lineTo(...P(0.026, 0.06));
+  g.closePath();
+  g.fill();
+
+  for (const side of [-1, 1]) {
+    // Each half of the bar: along the top, forward into the hook, then down to the drop end.
+    const path = () => {
+      g.beginPath();
+      g.moveTo(...P(0, -0.082));
+      g.lineTo(...P(side * 0.11, -0.084));
+      g.bezierCurveTo(...P(side * 0.175, -0.088), ...P(side * 0.19, -0.14), ...P(side * 0.2, -0.095));
+      g.bezierCurveTo(...P(side * 0.215, -0.04), ...P(side * 0.2, -0.008), ...P(side * 0.165, 0.012));
+    };
+    g.lineCap = 'round';
+    path();
+    g.strokeStyle = '#0a0c10';
+    g.lineWidth = 0.028 * u;
+    g.stroke();
+    path();
+    g.strokeStyle = '#4b5462'; // highlight along the top of the tube
+    g.lineWidth = 0.007 * u;
+    g.stroke();
+    g.setLineDash([0.004 * u, 0.012 * u]); // edges of the wrapped bar tape
+    path();
+    g.strokeStyle = '#2a303a';
+    g.lineWidth = 0.028 * u;
+    g.stroke();
+    g.setLineDash([]);
+    stroke(g, [P(0, -0.082), P(side * 0.045, -0.083)], 0.022 * u, metal); // bare alloy by the stem
+    stroke(g, [P(side * 0.158, 0.016), P(side * 0.17, 0.009)], 0.03 * u, '#c9d1dc'); // end plug
+
+    // Arm and gloved hand wrapped round the drop.
+    stroke(g, [P(side * 0.36, 0.12), P(side * 0.26, 0.005)], 0.075 * u, '#b3302b'); // sleeve
+    stroke(g, [P(side * 0.27, 0.015), P(side * 0.232, -0.038)], 0.05 * u, '#8f2521'); // cuff
+    g.fillStyle = '#171b22';
+    g.beginPath();
+    g.ellipse(...P(side * 0.215, -0.058), 0.034 * u, 0.046 * u, side * -0.45, 0, 2 * Math.PI);
+    g.fill();
+    for (let finger = 0; finger < 4; finger += 1) {
+      const y = -0.09 + finger * 0.019;
+      stroke(g, [P(side * 0.222, y + 0.006), P(side * 0.188, y)], 0.017 * u, '#232934');
+    }
+    stroke(g, [P(side * 0.205, -0.03), P(side * 0.176, -0.052)], 0.019 * u, '#232934'); // thumb
+  }
+  stroke(g, [P(-0.018, -0.082), P(0.018, -0.082)], 0.038 * u, metal); // face plate
+  g.fillStyle = '#1b2029';
+  for (const x of [-0.011, 0.011]) {
+    for (const y of [-0.093, -0.071]) {
+      g.beginPath();
+      g.arc(x * u, y * u, 0.0035 * u, 0, 2 * Math.PI); // bolts
+      g.fill();
+    }
+  }
+  g.restore();
 }
 
 // `rival` is null or { d, colour, name }; distances are metres ridden since the start.
 export function drawRiderView(g, width, height, d, rival) {
   const project = camera(d, width, height);
-  const lean = bankAt(d) * 0.35; // the rider leans in, so the world tips the other way
+  // A rider's head tips with the bike, so much of the banking reads as a tilted horizon.
+  const lean = bankAt(d) * 0.55;
 
   g.save();
   g.beginPath();
   g.rect(0, 0, width, height);
   g.clip();
-  g.fillStyle = '#1b2431';
+  g.fillStyle = '#161d29'; // roof space
   g.fillRect(0, 0, width, height);
   g.translate(width / 2, height / 2);
   g.rotate(lean);
   g.translate(-width / 2, -height / 2);
-  g.fillStyle = '#17301f'; // infield
+  g.fillStyle = 'rgba(255, 246, 214, 0.5)';
+  for (let i = -2; i <= 6; i += 1) {
+    g.beginPath(); // roof lights
+    g.ellipse((i + 0.5) * width * 0.2, height * (0.07 + (i % 2 ? 0.035 : 0)), width * 0.03, height * 0.008, 0, 0, 2 * Math.PI);
+    g.fill();
+  }
+  g.fillStyle = '#3d4551'; // safety zone inside the track
   g.fillRect(-width, height * 0.48, width * 3, height * 2);
 
   const ahead = 64;
   const step = 1;
-  const first = Math.floor((d - 6) / step) * step;
+  const first = Math.floor(d - 6);
+  const up = (metres) => INNER + metres; // metres up from the inner edge -> offset from the rider's line
   for (let s = first + ahead; s >= first; s -= step) {
-    const strip = (from, to, colour, lift = 0, near = s, far = s + step) =>
-      quad(
-        g,
-        [surfacePoint(near, from, lift), surfacePoint(far, from, lift), surfacePoint(far, to, lift), surfacePoint(near, to, lift)].map(project),
-        colour,
-      );
-    const shade = Math.floor(s / 2) % 2 === 0;
-    strip(INNER, -0.7, '#1f6feb'); // blue band
-    strip(-0.7, OUTER, shade ? '#a37b4f' : '#97714a'); // timber
-    strip(-0.34, -0.26, '#14100c'); // measurement line
-    strip(0.55, 0.65, '#d64541'); // sprinters' line
-    strip(2.9, 3.0, '#3b6fd6'); // stayers' line
-    const inLap = ((s % LAP_M) + LAP_M) % LAP_M;
-    if (inLap < step) strip(-0.7, OUTER, '#f2f2f2', 0, s - inLap, s - inLap + 0.5); // finish line
-    // Barrier at the top of the banking.
-    quad(
-      g,
-      [surfacePoint(s, OUTER), surfacePoint(s + step, OUTER), surfacePoint(s + step, OUTER, 0.8), surfacePoint(s, OUTER, 0.8)].map(project),
-      shade ? '#39455a' : '#e6edf3',
-    );
+    const patch = (near, far, from, to, colour) =>
+      quad(g, [surfacePoint(near, from), surfacePoint(far, from), surfacePoint(far, to), surfacePoint(near, to)].map(project), colour);
+    const strip = (from, to, colour) => patch(s, s + step, up(from), up(to), colour);
+    // A line across the track, `at` metres round the lap and `length` metres along it.
+    const across = (at, length, width_, colour) => {
+      const start = s + ((((at - s) % LAP_M) + LAP_M) % LAP_M);
+      if (start < s + step) patch(start - length / 2, start + length / 2, up(0), up(width_), colour);
+    };
+
+    strip(-mark.BAND_WIDTH, 0, mark.COLOURS.band);
+    strip(0, mark.TRACK_WIDTH, mark.COLOURS.timber);
+    for (let plank = 0.5; plank < mark.TRACK_WIDTH; plank += 1) strip(plank, plank + 0.5, mark.COLOURS.plank);
+    // Staggered plank joints: the only thing that runs across the boards, and it shows your speed.
+    for (let row = 0; row < 7; row += 1) {
+      if ((((s + row * 3) % 7) + 7) % 7 === 0) patch(s, s + 0.06, up(row), up(row + 0.5), '#a9844f');
+    }
+    for (const line of mark.LINES) strip(line.at, line.at + 0.07, line.colour);
+    for (const at of mark.PURSUIT_AT_M) across(at, 0.12, mark.TRACK_WIDTH / 2, mark.COLOURS.red);
+    across(mark.TWO_HUNDRED_AT_M, 0.08, mark.TRACK_WIDTH, mark.COLOURS.white);
+    across(mark.FINISH_AT_M, 0.72, mark.TRACK_WIDTH, mark.COLOURS.white);
+    across(mark.FINISH_AT_M, 0.08, mark.TRACK_WIDTH, mark.COLOURS.black);
+
+    // Safety fence: a plain kick board, posts and a handrail.
+    const wall = (from, to, low, high, colour) =>
+      quad(g, [surfacePoint(from, OUTER, low), surfacePoint(to, OUTER, low), surfacePoint(to, OUTER, high), surfacePoint(from, OUTER, high)].map(project), colour);
+    wall(s, s + step, 0.45, 0.85, 'rgba(190, 210, 235, 0.16)'); // clear panel
+    wall(s, s + step, 0, 0.45, '#8d96a3');
+    wall(s, s + step, 0.85, 0.93, '#e3e7ed');
+    if (((s % 3) + 3) % 3 === 0) wall(s, s + 0.08, 0.45, 0.85, '#e3e7ed');
+
     // A rider who is behind you is out of sight; the label says how far.
     if (rival && rival.d > d - 0.3 && rival.d >= s && rival.d < s + step) {
       const at = project(surfacePoint(rival.d, 1.3));
-      if (at) drawRival(g, at, rival.colour);
+      if (at) {
+        // The world is already tipped by `lean`, so take that off to set the angle seen on screen.
+        const tilt = -Math.max(0, turning(rival.d)) * RIVAL_LEAN - lean;
+        drawRival(g, at, rival.colour, tilt, rival.d * 1.5);
+      }
     }
   }
   g.restore();
-  drawHandlebars(g, width, height);
+  drawBike(g, width, height, d, -Math.max(0, turning(d)) * BIKE_LEAN);
 
   if (rival) {
     const gap = rival.d - d;
