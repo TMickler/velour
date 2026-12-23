@@ -41,6 +41,19 @@ pre { white-space: pre-wrap; word-break: break-all; }
 .heart { display: none; }
 [data-heart="on"] .heart { display: block; }
 #countdownBig { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; font-size: 160px; font-weight: 800; text-shadow: 0 4px 18px rgba(0, 0, 0, 0.7); pointer-events: none; }
+#toLine { position: absolute; top: 18%; left: 0; right: 0; z-index: 1; text-align: center; font-size: 84px; font-weight: 800; font-variant-numeric: tabular-nums; text-shadow: 0 4px 18px rgba(0, 0, 0, 0.7); pointer-events: none; }
+#toLine small { font-size: 0.4em; }
+#finishFlash { position: absolute; inset: 0; z-index: 1; border-radius: 12px; background: #fff; opacity: 0; pointer-events: none; }
+#finishFlash.go { animation: flash 0.9s ease-out; }
+@keyframes flash { 0% { opacity: 0.85; } 25% { opacity: 0.1; } 35% { opacity: 0.6; } 100% { opacity: 0; } }
+#confetti { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
+#finishBanner { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 2; padding: 14px 36px; border-radius: 16px; background: rgba(13, 17, 23, 0.8); text-align: center; white-space: nowrap; animation: arrive 0.5s ease-out; }
+#finishBanner[hidden] { display: none; }
+#finishBanner b { display: block; font-size: clamp(36px, 8vw, 96px); line-height: 1.1; }
+#finishBanner[data-won="true"] b { color: #f0b429; }
+#finishBanner span { font-size: clamp(16px, 2.2vw, 26px); }
+@keyframes arrive { from { opacity: 0; transform: translate(-50%, -50%) scale(1.6); } }
+@media (prefers-reduced-motion: reduce) { #finishFlash.go, #finishBanner { animation: none; } }
 #view { position: absolute; right: 8px; bottom: 8px; z-index: 1; padding: 6px 12px; font-size: 14px; opacity: 0.85; }
 .chart svg { display: block; width: 100%; height: auto; }
 .chart text { fill: #9da7b3; font-size: 12px; }

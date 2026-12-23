@@ -1,8 +1,8 @@
 // The cardio screen: a Bluetooth heart-rate sensor, a target zone and a timer for time spent in it.
-import { parseHeartRate, zoneRange, zoneOf, createSession, trackSession, ZONES } from './heart.js?v=26';
-import * as trainer from './control.js?v=26';
-import { say } from './speech.js?v=26';
-import { addEntry } from './history.js?v=26';
+import { parseHeartRate, zoneRange, zoneOf, createSession, trackSession, ZONES } from './heart.js?v=27';
+import * as trainer from './control.js?v=27';
+import { say } from './speech.js?v=27';
+import { addEntry } from './history.js?v=27';
 
 const HEART_RATE = 'heart_rate';
 const KEY = 'velour.cardio';
@@ -132,7 +132,7 @@ async function start() {
   session = createSession(Number($('zone').value), Number($('minutes').value) * 60);
   spoken = null;
   drift = CUE_AFTER_S; // say where you are straight away
-  trainer.setFlat(); // never leave a workout's fixed target on
+  trainer.setTrack(); // never leave a workout's fixed target on
   document.body.dataset.workout = 'on';
   $('cardioSetup').hidden = true;
   $('cardioLive').hidden = false;

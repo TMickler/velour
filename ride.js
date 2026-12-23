@@ -1,13 +1,14 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=26';
-import * as trainer from './control.js?v=26';
-import { getFtp } from './ftp.js?v=26';
-import * as mark from './markings.js?v=26';
-import { drawRiderView } from './view3d.js?v=26';
-import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=26';
-import { addEntry, seedHistory } from './history.js?v=26';
-import * as pack from './field.js?v=26';
-import * as sound from './sound.js?v=26';
+import * as sim from './sim.js?v=27';
+import * as trainer from './control.js?v=27';
+import { getFtp } from './ftp.js?v=27';
+import * as mark from './markings.js?v=27';
+import { drawRiderView } from './view3d.js?v=27';
+import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=27';
+import { addEntry, seedHistory } from './history.js?v=27';
+import * as pack from './field.js?v=27';
+import * as sound from './sound.js?v=27';
+import * as ending from './finish.js?v=27';
 
 const BOARD_EARLY_M = 50; // how far before the line the coach's lap board changes
 
@@ -19,6 +20,8 @@ const SETTINGS_KEY = 'velour.settings';
 const VIEW_KEY = 'velour.view';
 const COUNTDOWN_KEY = 'velour.countdown';
 const STALE_MS = 3000;
+const FEEL_KEY = 'velour.feel';
+const WHEEL_KEY = 'velour-wheel'; // no dot: a diagnostic, left out of backups
 
 const $ = (id) => document.getElementById(id);
 
@@ -34,6 +37,8 @@ let overhead = false; // false: rider's-eye view
 let counted = null; // last countdown number spoken
 let field = null; // the scratch race, when racing a field
 let draftSentAt = 0;
+let rolling = null; // just after the line: { at: performance.now(), v }
+let wheel = []; // the trainer's own wheel speed through the race, km/h
 
 function load(key) {
   try {
@@ -125,6 +130,7 @@ function chooseRival() {
 
 // The opponent or the rider's figures changed: show the start line again with the new rival.
 function changeRace() {
+  endRolling();
   save(SETTINGS_KEY, readSettings());
   ride = null;
   field = null;
@@ -183,10 +189,12 @@ function setRunning(value) {
 }
 
 function start() {
+  endRolling();
+  wheel = [];
   goFullScreen();
   counted = null;
   say('Get ready');
-  trainer.setFlat(); // races are ridden on a flat track, never on a workout's fixed target
+  trainer.setTrack(); // races are ridden on a flat track, never on a workout's fixed target
   sound.start();
   chooseRival();
   if (racingField()) {
@@ -209,7 +217,7 @@ function abort() {
   setPhase('setup');
   ride = null;
   field = null;
-  trainer.setFlat();
+  trainer.setTrack();
   sound.stop(0.3);
   say('Race stopped');
   $('splits').replaceChildren();
@@ -242,7 +250,7 @@ function tick() {
     // Feel the shelter in your legs: lighter pedals on a wheel. At most once a second.
     if (performance.now() - draftSentAt > 1000) {
       draftSentAt = performance.now();
-      trainer.setDraft(field.you.draft);
+      trainer.setTrack(field.you.draft);
     }
   } else {
     sim.advance(ride, elapsed, powerAt);
@@ -292,19 +300,60 @@ function addSplit(i) {
   $('splits').prepend(row); // newest on top
 }
 
+// Seconds since crossing the line, up to when everyone has slowed down; 0 before it.
+const sinceLine = () => (rolling ? Math.min(ending.ROLL_S, (performance.now() - rolling.at) / 1000) : 0);
+
+// After the line: keep the bikes moving until they have slowed right down.
+function roll() {
+  if (!rolling) return;
+  const s = sinceLine();
+  if (field) pack.advanceField(field, rolling.fieldT + s, () => 0);
+  render();
+  ending.drawConfetti(s);
+  if (s < ending.ROLL_S) requestAnimationFrame(roll);
+}
+
+function endRolling() {
+  rolling = null;
+  ending.clear();
+}
+
+// How fast the trainer's wheel really turned, to tell whether it follows the resistance it is sent.
+function noteWheel(record) {
+  if (!wheel.length) return;
+  const average = wheel.reduce((sum, kph) => sum + kph, 0) / wheel.length;
+  const text = `${record.avgWatts} W average, trainer wheel ${average.toFixed(1)} km/h average, ${Math.max(...wheel).toFixed(1)} top, feel ${$('feel').value}`;
+  $('wheelRace').textContent = text;
+  try {
+    localStorage.setItem(WHEEL_KEY, text);
+  } catch {
+    // not remembered
+  }
+}
+
 function finish() {
   setRunning(false);
   setPhase('done');
   sound.cheer();
   setTimeout(() => !running && sound.stop(3), 6000);
-  trainer.setFlat();
+  rolling = { at: performance.now(), v: ride.v, fieldT: field?.t };
+  requestAnimationFrame(roll);
+  trainer.setTrack();
   const record = sim.toRecord(ride, new Date().toISOString());
   last = record;
   save(LAST_KEY, record);
+  noteWheel(record);
   if (field) return finishField(record);
 
+  const newBest = !best || record.time < best.time;
+  const beaten = racingComputer() && record.time < rival.time;
+  ending.show({
+    big: beaten ? 'You win!' : newBest ? 'New best!' : 'Finished',
+    small: `${sim.formatTime(record.time)} · ${record.avgWatts} W`,
+    won: beaten || newBest,
+  });
   let text = `Finished in ${sim.formatTime(record.time)} at ${record.avgWatts} W average.`;
-  if (!best || record.time < best.time) {
+  if (newBest) {
     if (best) text += ` New best by ${(best.time - record.time).toFixed(2)} s.`;
     else text += ' Saved as your first best.';
     best = record;
@@ -328,15 +377,24 @@ function finish() {
 
 // A bunch race: placings, not a best time, since riding in the draft is not comparable.
 function finishField(record) {
-  const order = pack.results(field);
-  const place = order.indexOf(field.you) + 1;
-  const winner = order[0];
-  let text = `You finished ${pack.ordinal(place)} of ${order.length} in ${sim.formatTime(record.time)} at ${record.avgWatts} W average.`;
-  if (place === 1) text += ` ${order[1].name} was ${(order[1].ride.t - record.time).toFixed(2)} s back.`;
-  else text += ` ${winner.name} won in ${sim.formatTime(winner.ride.t)}.`;
+  // Everyone ahead has already finished, so your place is settled; those behind are still coming in.
+  const place = pack.position(field);
+  const count = field.riders.length;
+  let text = `You finished ${pack.ordinal(place)} of ${count} in ${sim.formatTime(record.time)} at ${record.avgWatts} W average.`;
+  let margin = '';
+  if (place > 1) {
+    const winner = field.riders.reduce((a, r) => (r.ride.finished && r.ride.t < a.ride.t ? r : a), field.you);
+    text += ` ${winner.name} won in ${sim.formatTime(winner.ride.t)}.`;
+    margin = ` · ${(record.time - winner.ride.t).toFixed(2)} s behind ${winner.name}`;
+  }
+  ending.show({
+    big: place === 1 ? 'You win!' : `${pack.ordinal(place)} of ${count}`,
+    small: `${sim.formatTime(record.time)} · ${record.avgWatts} W${margin}`,
+    won: place === 1,
+  });
   message(text);
-  say(`Finished ${pack.ordinal(place)} of ${order.length}.${place === 1 ? ' You won!' : ''}`);
-  addEntry(historyEntry(record, `scratch race, ${pack.ordinal(place)} of ${order.length}`));
+  say(`Finished ${pack.ordinal(place)} of ${count}.${place === 1 ? ' You won!' : ''}`);
+  addEntry(historyEntry(record, `scratch race, ${pack.ordinal(place)} of ${count}`));
   renderRecords();
 }
 
@@ -349,6 +407,14 @@ function renderRecords() {
   $('last').textContent = describe(last);
   for (const id of ['exportJson', 'exportCsv', 'copyBest']) $(id).disabled = !best;
   $('exportLast').disabled = !last;
+}
+
+// The rival's distance at a moment, rolling on past the line like you do.
+function rivalAt(t) {
+  const d = sim.distanceAtTime(rival.trace, t);
+  if (t <= rival.time) return d;
+  const v = (sim.RACE_M - sim.distanceAtTime(rival.trace, rival.time - 1));
+  return sim.RACE_M + ending.rolled(v, t - rival.time);
 }
 
 function drawTrack() {
@@ -366,16 +432,20 @@ function drawTrack() {
   g.clearRect(0, 0, width, height);
 
   const shown = ride ?? { t: 0, d: 0 };
-  const rivalD = rival ? sim.distanceAtTime(rival.trace, shown.t) : null;
+  // Where things are drawn. The field races to the black finish line; against the clock it is the red one.
+  const line = racingField() ? mark.FINISH_AT_M : 0;
+  const after = sinceLine();
+  const youD = line + (field ? field.you.pos : shown.d + (rolling ? ending.rolled(rolling.v, after) : 0));
+  const rivalD = rival ? rivalAt(shown.t + after) : null;
   const rivalColour = racingComputer() ? '#f0b429' : '#c9d4e0';
   const others = field ? field.riders.filter((r) => !r.you) : [];
   if (!overhead) {
     // The coach's board shows the laps left at the line you are coming to, from the last bend on.
     const lapsToGo = Math.max(0, sim.LAPS - Math.floor((shown.d + BOARD_EARLY_M) / sim.LAP_M));
     const riders = field
-      ? others.map((r) => ({ d: r.pos, offset: 0.4 + r.laneNow * pack.LANE_M, colour: r.colour }))
+      ? others.map((r) => ({ d: line + r.pos, offset: 0.4 + r.laneNow * pack.LANE_M, colour: r.colour }))
       : rival ? [{ d: rivalD, offset: 1.3, colour: rivalColour }] : [];
-    drawRiderView(g, width, height, shown.d, { riders, label: viewLabel(shown.d, rivalD, rivalColour), lapsToGo, offset: field ? 0.4 + field.you.laneNow * pack.LANE_M : 0.4 });
+    drawRiderView(g, width, height, youD, { riders, label: rolling ? null : viewLabel(shown.d, rivalD, rivalColour), lapsToGo, offset: field ? 0.4 + field.you.laneNow * pack.LANE_M : 0.4 });
     return;
   }
 
@@ -432,17 +502,17 @@ function drawTrack() {
   if (rival) dot(rivalD, racingComputer() ? '#d29922' : 'rgba(230, 237, 243, 0.45)');
   for (const r of others) {
     g.beginPath();
-    g.arc(...beside(r.pos, up(0.4 + r.laneNow * pack.LANE_M)), 6 * bold, 0, 2 * Math.PI);
+    g.arc(...beside(line + r.pos, up(0.4 + r.laneNow * pack.LANE_M)), 6 * bold, 0, 2 * Math.PI);
     g.fillStyle = r.colour;
     g.fill();
   }
   if (field) {
     g.beginPath();
-    g.arc(...beside(shown.d, up(0.4 + field.you.laneNow * pack.LANE_M)), 7 * bold, 0, 2 * Math.PI);
+    g.arc(...beside(youD, up(0.4 + field.you.laneNow * pack.LANE_M)), 7 * bold, 0, 2 * Math.PI);
     g.fillStyle = '#f85149';
     g.fill();
   } else {
-    dot(shown.d, '#f85149');
+    dot(youD, '#f85149');
   }
 }
 
@@ -497,6 +567,9 @@ function render() {
     $('gap').textContent = gap === null ? '--' : sim.formatGap(gap);
     $('gap').dataset.state = gap === null ? '' : gap > 0 ? 'behind' : 'ahead';
   }
+  const toLine = Math.ceil(sim.RACE_M - d);
+  $('toLine').hidden = !(running && toLine <= 200 && toLine > 0);
+  if (toLine <= 200) $('toLine').innerHTML = `${toLine}<small> m</small>`;
   const draft = field && running ? Math.round((1 - field.you.draft) * 100) : 0;
   $('draftChip').hidden = !(field && running);
   $('draft').textContent = `${draft}%`;
@@ -561,6 +634,10 @@ window.addEventListener('trainer-power', (event) => {
   while (readings.length && now - readings[0].at > 60000) readings.shift();
 });
 
+window.addEventListener('trainer-wheel', (event) => {
+  if (running && ride?.t > 0) wheel.push(event.detail);
+});
+
 window.addEventListener('trainer-state', (event) => {
   const was = connected;
   connected = event.detail; // sent with every power reading, so only announce changes
@@ -606,6 +683,24 @@ $('change').addEventListener('click', changeRace);
 for (const button of document.querySelectorAll('nav button')) {
   button.addEventListener('click', () => showPage(button.dataset.page));
 }
+try {
+  const stored = localStorage.getItem(FEEL_KEY);
+  if (Object.hasOwn(trainer.FEELS, stored ?? '')) $('feel').value = stored;
+  $('wheelRace').textContent = localStorage.getItem(WHEEL_KEY) ?? 'none yet';
+} catch {
+  // keep the default
+}
+trainer.setFeel($('feel').value);
+// Felt straight away when the trainer is connected, so it can be tried before a race.
+$('feel').addEventListener('change', () => {
+  trainer.setFeel($('feel').value);
+  trainer.setTrack();
+  try {
+    localStorage.setItem(FEEL_KEY, $('feel').value);
+  } catch {
+    // not remembered
+  }
+});
 setInterval(() => {
   tick();
   if (running) render();

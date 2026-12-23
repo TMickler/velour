@@ -1,9 +1,9 @@
 // The intervals screen: choose a workout, then follow it while the trainer holds the target.
-import * as trainer from './control.js?v=26';
-import * as plan from './workouts.js?v=26';
-import { getFtp, setFtp, validFtp } from './ftp.js?v=26';
-import { say } from './speech.js?v=26';
-import { addEntry } from './history.js?v=26';
+import * as trainer from './control.js?v=27';
+import * as plan from './workouts.js?v=27';
+import { getFtp, setFtp, validFtp } from './ftp.js?v=27';
+import { say } from './speech.js?v=27';
+import { addEntry } from './history.js?v=27';
 
 const STALE_MS = 3000;
 
@@ -117,7 +117,7 @@ function tick() {
 
   // Hold the target only while riding, so restarting after a stop is not a wall.
   if (!paused && pedalling) trainer.setPower(plan.stepWatts(run.steps[run.index], getFtp(), intensity));
-  else trainer.setFlat();
+  else trainer.setTrack();
 
   if (run.index !== before) {
     beep(880);
@@ -204,7 +204,7 @@ function finish(message) {
   if (message.startsWith('Workout complete')) say(message);
   run = null;
   test = null;
-  trainer.setFlat();
+  trainer.setTrack();
   show(false);
   $('workoutDone').textContent = message;
   drawProfile();

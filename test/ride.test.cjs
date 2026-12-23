@@ -85,13 +85,18 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     await pursuit(330, 90, process.env.FIELD_SHOT);
     assert.match(await text('message'), /You finished 1st of 7/);
     assert.equal(await text('gapLabel'), 'of 7');
+    assert.equal(await text('finishBig'), 'You win!');
+    assert.ok(await page.isVisible('#finishBanner'));
     assert.equal(await page.locator('#splits tr').count(), 8);
     await pursuit(90, 90);
     assert.match(await text('message'), /You finished 7th of 7 .* won in/);
+    assert.equal(await text('finishBig'), '7th of 7');
+    assert.match(await text('finishSmall'), /s behind/);
     assert.equal(await page.evaluate(() => localStorage.getItem('velour.best.2000')), bestBefore, 'a bunch race is not a best');
     const history = await page.evaluate(() => JSON.parse(localStorage.getItem('velour.history')));
     assert.match(history.at(-1).name, /scratch race, 7th of 7/);
     await page.click('#change');
+    assert.ok(await page.isHidden('#finishBanner'), 'cleared for the next race');
     await page.selectOption('#opponent', 'ghost');
     await page.click('[data-page=ridesPage]');
 

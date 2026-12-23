@@ -35,8 +35,8 @@ so export a backup now and then.
 
 Speed comes from power, total weight, drag area (CdA), rolling resistance on timber and air
 density of 1.2 kg/m³. Banking and wheel inertia are ignored. During a race the trainer is set to a
-flat track, with about twice the real air drag so its wheel turns slower and there are gears to spare (this
-does not change race speed); during intervals it holds each target, and releases it when you pause or stop.
+gentle climb (**Trainer feel**, 1 to 4%) so its wheel turns slower and there are gears to spare; this
+does not change race speed; during intervals it holds each target, and releases it when you pause or stop.
 
 ## Tests
 

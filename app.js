@@ -1,5 +1,5 @@
-import { parsePowerMeasurement, parseCrank, createCrankMeter, parseBikeCadence, toHex, rollingAverage } from './power.js?v=26';
-import * as trainer from './control.js?v=26';
+import { parsePowerMeasurement, parseCrank, createCrankMeter, parseBikeCadence, toHex, rollingAverage } from './power.js?v=27';
+import * as trainer from './control.js?v=27';
 
 const CYCLING_POWER = 0x1818;
 const POWER_MEASUREMENT = 0x2a63;
@@ -61,6 +61,13 @@ function setCadence(rpm, source) {
 }
 
 function onBikeData(event) {
+  const view = event.target.value;
+  // Bit 0 clear means the packet starts with the trainer's own wheel speed, in 0.01 km/h.
+  if (view.byteLength >= 4 && !(view.getUint16(0, true) & 1)) {
+    const kph = view.getUint16(2, true) / 100;
+    $('wheelSpeed').textContent = `${kph.toFixed(1)} km/h`;
+    window.dispatchEvent(new CustomEvent('trainer-wheel', { detail: kph }));
+  }
   setCadence(parseBikeCadence(event.target.value), 'bike');
 }
 

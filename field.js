@@ -1,6 +1,6 @@
 // A scratch race: you and a field of computer riders, all on one track, with drafting.
 // Pure, so it runs in Node tests.
-import * as sim from './sim.js?v=26';
+import * as sim from './sim.js?v=27';
 
 export const BIKE_M = 1.8; // front wheel to back wheel
 export const LANE_M = 0.9; // one rider's width up the banking
@@ -47,8 +47,8 @@ export function createField({ watts, settings, count = 6, seed = Date.now() }) {
       cp,
       wMax,
       wBal: wMax,
-      peak: cp * between(2.3, 3.1),
-      sprintAt: between(170, 330), // metres to go when it jumps
+      peak: cp * between(2.3,3),
+      sprintAt: between(120,280), // metres to go when it jumps
       pullFor: between(12, 30), // seconds on the front before swinging off
       mode: 'ride',
       timer: 0,
@@ -58,7 +58,7 @@ export function createField({ watts, settings, count = 6, seed = Date.now() }) {
   for (const [i, r] of riders.entries()) {
     Object.assign(r, { pos: 0, lane: i, laneNow: i, draft: 1, rolled: 0 });
   }
-  return { t: 0, riders, you: riders[0], rand, watts, yourWatts: 0 };
+  return { t: 0, riders, you: riders[0], rand, watts, yourWatts: 0, pushing: false };
 }
 
 const ahead = (r, others, test) => {
@@ -159,7 +159,7 @@ function decide(field, r, dt) {
   if (wheel.you && !ahead(wheel, field.riders, (o) => o.pos - wheel.pos < SEE_M)) {
     if (r.mode !== 'wait') Object.assign(r, { mode: 'wait', timer: 0 });
     const coming = field.riders.some((o) => o.mode === 'relieve');
-    if (r.timer > YOUR_TURN_S && !coming) {
+    if (r.timer > YOUR_TURN_S && !coming && !field.pushing) { // you keep the front for as long as you push
       Object.assign(r, { mode: 'relieve', timer: 0 });
       return Math.min(maxPower, r.cp * 1.4);
     }
@@ -177,13 +177,20 @@ function decide(field, r, dt) {
 
 // Help with holding a wheel. Power read once a second is too coarse to judge half a metre by, so near a
 // wheel you are kept HOLD_M behind it: given up to 30% more than you push, or held back as if leaning on
-// the pedals. Push clearly above the field's typical power and you come past; ease right off and you drop away.
+// the pedals. Push harder than the field's typical power for a moment and it lets go, so all of it counts.
 const HOLD_M = 1;
 const HOLD_WITHIN_M = 8;
 const HOLD_BACK_W = 150;
-export const PASS_AT = 1.2; // times the field's typical power
+export const PASS_AT = 1.08; // times the field's typical power, to come past
+const SETTLE_AT = 0.95; // and to settle back onto a wheel
+const PUSH_OVER_S = 3; // power is averaged over about this long, so one uneven stroke is not a move
 const SPRINT_M = 300;
-const passing = (field) => field.yourWatts > field.watts * PASS_AT || sim.RACE_M - field.you.ride.d < SPRINT_M;
+const passing = (field) => field.pushing || sim.RACE_M - field.you.ride.d < SPRINT_M;
+
+function feelPush(field, watts, dt) {
+  field.yourWatts += ((watts - field.yourWatts) * dt) / PUSH_OVER_S;
+  field.pushing = field.yourWatts > field.watts * (field.pushing ? SETTLE_AT : PASS_AT);
+}
 
 function holdWheel(field, watts) {
   const you = field.you;
@@ -217,7 +224,7 @@ export function advanceField(field, toT, powerAt) {
     setDrafts(field);
     // Everyone decides from the same moment, then everyone moves.
     const yourWatts = powerAt(field.t);
-    field.yourWatts = yourWatts;
+    feelPush(field, yourWatts, dt);
     const drive = holdWheel(field, yourWatts);
     const plans = field.riders.map((r) => (r.you ? yourWatts : decide(field, r, dt)));
     field.riders.forEach((r, i) => {

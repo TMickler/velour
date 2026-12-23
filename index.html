@@ -40,7 +40,7 @@
   </script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=26">
+  <link rel="stylesheet" href="style.css?v=27">
 </head>
 <body data-phase="setup">
   <div id="crash" role="alert" hidden></div>
@@ -76,7 +76,7 @@
   <main id="racePage" class="page">
     <section class="col track-col">
       <div id="clock">0:00.00</div>
-      <div id="trackBox"><div class="overlay"><div><b class="rpm">--</b> rpm</div><div class="heart"><b class="bpm">--</b> bpm</div><div id="draftChip" hidden><b id="draft">0%</b> draft</div></div><div id="countdownBig" aria-hidden="true" hidden></div><button id="view" class="secondary">Track view</button><canvas id="track" role="img" aria-label="Velodrome with your position and your rival's"></canvas></div>
+      <div id="trackBox"><div class="overlay"><div><b class="rpm">--</b> rpm</div><div class="heart"><b class="bpm">--</b> bpm</div><div id="draftChip" hidden><b id="draft">0%</b> draft</div></div><div id="countdownBig" aria-hidden="true" hidden></div><div id="toLine" aria-hidden="true" hidden></div><div id="finishFlash" aria-hidden="true"></div><canvas id="confetti" aria-hidden="true"></canvas><div id="finishBanner" hidden><b id="finishBig"></b><span id="finishSmall"></span></div><button id="view" class="secondary">Track view</button><canvas id="track" role="img" aria-label="Velodrome with your position and your rival's"></canvas></div>
       <p id="message" role="status">Connect the trainer to start.</p>
     </section>
     <section class="col numbers-col">
@@ -106,6 +106,14 @@
           <label id="rivalTimeRow">Its finish time <b id="rivalTime"></b></label>
           <p id="fieldHint" hidden></p>
         </div>
+        <label>Trainer feel
+          <select id="feel">
+            <option value="light">Light</option>
+            <option value="normal" selected>Normal</option>
+            <option value="heavy">Heavy</option>
+            <option value="heavier">Heavier</option>
+          </select>
+        </label>
       </div>
       <div class="lap-box">
         <table>
@@ -265,20 +273,20 @@
     <pre id="launches"></pre>
     <details>
       <summary>Diagnostics</summary>
-      <p>Packets received: <span id="packets">0</span><br>Last packet: <code id="raw">none</code></p>
+      <p>Packets received: <span id="packets">0</span><br>Trainer wheel: <span id="wheelSpeed">--</span><br>Last race: <span id="wheelRace">none yet</span><br>Last packet: <code id="raw">none</code></p>
       <pre id="log"></pre>
     </details>
   </main>
 
-  <script type="module" src="ride.js?v=26"></script>
-  <script type="module" src="app.js?v=26"></script>
-  <script type="module" src="intervals.js?v=26"></script>
-  <script type="module" src="progress.js?v=26"></script>
-  <script type="module" src="cardio.js?v=26"></script>
-  <script type="module" src="backup.js?v=26"></script>
-  <script type="module" src="training.js?v=26"></script>
-  <script type="module" src="update.js?v=26"></script>
-  <script type="module" src="launches.js?v=26"></script>
+  <script type="module" src="ride.js?v=27"></script>
+  <script type="module" src="app.js?v=27"></script>
+  <script type="module" src="intervals.js?v=27"></script>
+  <script type="module" src="progress.js?v=27"></script>
+  <script type="module" src="cardio.js?v=27"></script>
+  <script type="module" src="backup.js?v=27"></script>
+  <script type="module" src="training.js?v=27"></script>
+  <script type="module" src="update.js?v=27"></script>
+  <script type="module" src="launches.js?v=27"></script>
   <script>
     // Remove the offline worker earlier versions installed (see sw.js). Only ours: other apps share this origin.
     navigator.serviceWorker?.getRegistration().then((r) => {
