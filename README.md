@@ -16,6 +16,11 @@ under **Rides**, and an installable app that works offline: in Chrome, menu → 
 Connect a Bluetooth heart-rate strap (or a watch that broadcasts heart rate) on the **Cardio** screen,
 pick a zone and a time, and the timer counts the minutes you spend in that zone.
 
+## Backup
+
+Everything is saved in the browser as you go. **Settings → Back up everything** downloads it as one
+file; **Restore everything** puts it back, on this device or another.
+
 ## Ride
 
 1. Open https://tmickler.github.io/velour/ in Bluefy (iPhone) or Chrome (Android). Safari has no Web Bluetooth.
@@ -40,3 +45,4 @@ flat track; during intervals it holds each target, and releases it when you paus
     node test/workout.test.cjs
     node test/features.test.cjs
     node test/cardio.test.cjs
+    node test/backup.test.cjs

@@ -1,8 +1,8 @@
 // The cardio screen: a Bluetooth heart-rate sensor, a target zone and a timer for time spent in it.
-import { parseHeartRate, zoneRange, zoneOf, createSession, trackSession, ZONES } from './heart.js?v=16';
-import * as trainer from './control.js?v=16';
-import { say } from './speech.js?v=16';
-import { addEntry } from './history.js?v=16';
+import { parseHeartRate, zoneRange, zoneOf, createSession, trackSession, ZONES } from './heart.js?v=17';
+import * as trainer from './control.js?v=17';
+import { say } from './speech.js?v=17';
+import { addEntry } from './history.js?v=17';
 
 const HEART_RATE = 'heart_rate';
 const KEY = 'velour.cardio';

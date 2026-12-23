@@ -7,7 +7,7 @@
   <title>Velour</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=16">
+  <link rel="stylesheet" href="style.css?v=17">
 </head>
 <body data-phase="setup">
   <header>
@@ -146,12 +146,12 @@
     <h2>Rides</h2>
     <p>Best: <span id="best"></span><br>Last: <span id="last"></span></p>
     <div class="row">
-      <button class="secondary" id="exportJson">Export best (backup)</button>
+      <button class="secondary" id="exportJson">Export best ride</button>
       <button class="secondary" id="exportCsv">Export best (CSV)</button>
       <button class="secondary" id="copyBest">Copy best</button>
       <button class="secondary" id="exportLast">Export last (CSV)</button>
     </div>
-    <label>Restore a backup <input type="file" id="import" accept=".json,application/json"></label>
+    <label>Load a best ride <input type="file" id="import" accept=".json,application/json"></label>
     <p id="ridesMessage" role="status"></p>
     <h2>Race times (lower is faster)</h2>
     <div id="raceChart" class="chart"></div>
@@ -176,6 +176,13 @@
       </select>
     </label>
     <label>Spoken splits and cues <input type="checkbox" id="speech"></label>
+    <h2>Backup</h2>
+    <p>Rides, history, FTP and settings, all in one file. Keep a copy somewhere off this tablet, such as Google Drive.</p>
+    <div class="row">
+      <button class="secondary" id="backupAll">Back up everything</button>
+    </div>
+    <label>Restore everything <input type="file" id="restoreAll" accept=".json,application/json"></label>
+    <p id="backupMessage" role="status"></p>
     <details>
       <summary>Diagnostics</summary>
       <p>Packets received: <span id="packets">0</span><br>Last packet: <code id="raw">none</code></p>
@@ -183,11 +190,12 @@
     </details>
   </main>
 
-  <script type="module" src="ride.js?v=16"></script>
-  <script type="module" src="app.js?v=16"></script>
-  <script type="module" src="intervals.js?v=16"></script>
-  <script type="module" src="progress.js?v=16"></script>
-  <script type="module" src="cardio.js?v=16"></script>
+  <script type="module" src="ride.js?v=17"></script>
+  <script type="module" src="app.js?v=17"></script>
+  <script type="module" src="intervals.js?v=17"></script>
+  <script type="module" src="progress.js?v=17"></script>
+  <script type="module" src="cardio.js?v=17"></script>
+  <script type="module" src="backup.js?v=17"></script>
   <script>
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   </script>
