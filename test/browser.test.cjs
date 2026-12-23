@@ -6,7 +6,7 @@ const path = require('node:path');
 const { chromium, devices } = require('playwright');
 
 const root = path.join(__dirname, '..');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 
 const fakeTrainer = () => {
   const characteristic = new EventTarget();

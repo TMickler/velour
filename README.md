@@ -6,6 +6,11 @@ A 2 km race on a simulated 250 m velodrome, with lap splits and a ghost of your 
 Interval workouts set the trainer's resistance through FTMS. A ramp test estimates your FTP
 (75% of the best minute), and the computer rider's power is set as a share of it.
 
+## Also
+
+Rider's-eye or overhead track view, spoken splits and cues (switch in **Settings**), history charts
+under **Rides**, and an installable app that works offline: in Chrome, menu → **Add to Home screen** → **Install**.
+
 ## Ride
 
 1. Open https://tmickler.github.io/velour/ in Bluefy (iPhone) or Chrome (Android). Safari has no Web Bluetooth.
@@ -28,3 +33,4 @@ flat track; during intervals it holds each target, and releases it when you paus
     node test/ride.test.cjs
     node test/layout.test.cjs
     node test/workout.test.cjs
+    node test/features.test.cjs

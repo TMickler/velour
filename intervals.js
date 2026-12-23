@@ -1,7 +1,9 @@
 // The intervals screen: choose a workout, then follow it while the trainer holds the target.
-import * as trainer from './control.js?v=8';
-import * as plan from './workouts.js?v=8';
-import { getFtp, setFtp, validFtp } from './ftp.js?v=8';
+import * as trainer from './control.js?v=9';
+import * as plan from './workouts.js?v=9';
+import { getFtp, setFtp, validFtp } from './ftp.js?v=9';
+import { say } from './speech.js?v=9';
+import { addEntry } from './history.js?v=9';
 
 const STALE_MS = 3000;
 
@@ -19,6 +21,8 @@ let timer = null;
 let beeped = null;
 let audio = null;
 let test = null; // while a ramp test runs: { meter, seconds, weak }
+let ridden = 0; // seconds pedalled in this session
+let announced = -1; // step index last read out
 
 const choices = [...plan.WORKOUTS, plan.RAMP_TEST];
 
@@ -105,7 +109,10 @@ function tick() {
     test.meter.add(watts, dt);
     test.seconds += dt;
   }
-  if (!paused && pedalling) plan.advanceRun(run, dt);
+  if (!paused && pedalling) {
+    plan.advanceRun(run, dt);
+    ridden += dt;
+  }
   if (run.done) return test ? finishTest() : finish('Workout complete. Nice work.');
 
   // Hold the target only while riding, so restarting after a stop is not a wall.
@@ -116,6 +123,12 @@ function tick() {
     beep(880);
     drawProfile();
     showControls();
+  }
+  if (run.index !== announced) {
+    announced = run.index;
+    const s = run.steps[run.index];
+    const length = s.seconds < 90 ? `${s.seconds} seconds` : `${Math.round(s.seconds / 60)} minutes`;
+    say(`${s.label.replace('/', ' of ')}. ${plan.stepWatts(s, getFtp(), intensity)} watts, ${length}.`);
   }
   const second = Math.ceil(run.left);
   const key = `${run.index}:${second}`;
@@ -145,6 +158,8 @@ function finishTest() {
   if (!validFtp(next)) return finish('The result was out of range. Your FTP is unchanged.');
   const best = Math.round(test.meter.best);
   setFtp(next);
+  addEntry({ type: 'ftp', date: new Date().toISOString(), ftp: next, bestMinute: best });
+  say(`Test done. Your F T P is ${next} watts.`);
   return finish(`Test done. Best minute ${best} W, so your FTP is now ${next} W (was ${before} W). Spin easy to cool down.`);
 }
 
@@ -159,6 +174,8 @@ function start() {
   paused = false;
   intensity = 100;
   beeped = null;
+  ridden = 0;
+  announced = -1;
   test = chosen().ramp ? { meter: plan.createMeter(), seconds: 0, weak: 0 } : null;
   showControls();
   try {
@@ -180,6 +197,11 @@ function start() {
 
 function finish(message) {
   clearInterval(timer);
+  // A workout ridden for a few minutes counts, whether or not it was completed.
+  if (!test && ridden >= 180) {
+    addEntry({ type: 'workout', date: new Date().toISOString(), name: chosen().name, seconds: Math.round(ridden) });
+  }
+  if (message.startsWith('Workout complete')) say(message);
   run = null;
   test = null;
   trainer.setFlat();

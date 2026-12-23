@@ -33,7 +33,16 @@ pre { white-space: pre-wrap; word-break: break-all; }
 .power { order: 1; text-align: center; }
 #clock { order: 2; font-size: 48px; font-weight: 700; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; }
 #trackBox { order: 3; position: relative; height: 190px; }
-#track { position: absolute; inset: 0; width: 100%; height: 100%; }
+#track { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 10px; }
+#view { position: absolute; right: 8px; bottom: 8px; z-index: 1; padding: 6px 12px; font-size: 14px; opacity: 0.85; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart text { fill: #9da7b3; font-size: 12px; }
+.chart .readout { fill: #e6edf3; font-size: 14px; }
+.chart .grid { stroke: #21262d; stroke-width: 1; }
+.chart .series { fill: none; stroke: #3987e5; stroke-width: 2; stroke-linejoin: round; }
+.chart .dot { fill: #3987e5; stroke: #0d1117; stroke-width: 2; }
+#historyList { padding-left: 0; list-style: none; }
+#historyList li { padding: 4px 0; border-bottom: 1px solid #21262d; }
 #message { order: 4; margin: 0; text-align: center; }
 .stats { order: 5; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .stats div { background: #161b22; border-radius: 8px; padding: 8px; text-align: center; }

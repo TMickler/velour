@@ -1,13 +1,17 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=8';
-import * as trainer from './control.js?v=8';
-import { getFtp } from './ftp.js?v=8';
+import * as sim from './sim.js?v=9';
+import * as trainer from './control.js?v=9';
+import { getFtp } from './ftp.js?v=9';
+import { drawRiderView } from './view3d.js?v=9';
+import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=9';
+import { addEntry, seedHistory } from './history.js?v=9';
 
 // Keyed by distance, so earlier 4 km rides are left alone.
 const BEST_KEY = 'velour.best.2000';
 const LAST_KEY = 'velour.last.2000';
 const RACE_KEY = 'velour.race';
 const SETTINGS_KEY = 'velour.settings';
+const VIEW_KEY = 'velour.view';
 const COUNTDOWN_S = 5;
 const STALE_MS = 3000;
 
@@ -21,6 +25,8 @@ let running = false; // true during the countdown and the ride
 let best = load(BEST_KEY);
 let last = load(LAST_KEY);
 let rival = null; // ghost or computer; fixed for the length of a ride, even if the ride beats it
+let overhead = false; // false: rider's-eye view
+let counted = null; // last countdown number spoken
 
 function load(key) {
   try {
@@ -155,6 +161,8 @@ function setRunning(value) {
 
 function start() {
   goFullScreen();
+  counted = null;
+  say('Get ready');
   trainer.setFlat(); // races are ridden on a flat track, never on a workout's fixed target
   ride = sim.createRide(readSettings());
   chooseRival();
@@ -169,6 +177,7 @@ function abort() {
   setRunning(false);
   setPhase('setup');
   ride = null;
+  say('Race stopped');
   $('splits').replaceChildren();
   message('Ride stopped. Nothing was saved.');
   render();
@@ -178,12 +187,35 @@ function abort() {
 function tick() {
   if (!running) return;
   const elapsed = (performance.now() - startAt) / 1000;
-  if (elapsed < 0) return;
+  if (elapsed < 0) {
+    const count = Math.ceil(-elapsed);
+    if (count <= 3 && count !== counted) {
+      counted = count;
+      say(String(count));
+    }
+    return;
+  }
+  if (counted !== 'go') {
+    counted = 'go';
+    say('Go');
+  }
   const laps = ride.splits.length;
   sim.advance(ride, elapsed, (t) => wattsAt(startAt + t * 1000));
   if (laps === 0 && ride.t > 0) message('Go!');
   for (let i = laps; i < ride.splits.length; i += 1) addSplit(i);
   if (ride.finished) finish();
+  else if (ride.splits.length > laps) sayLap(ride.splits.length - 1);
+}
+
+function sayLap(i) {
+  const total = ride.splits[i];
+  let text = `Lap ${i + 1}. ${(total - (ride.splits[i - 1] ?? 0)).toFixed(1)}.`;
+  if (rival) {
+    const gap = total - rival.splits[i];
+    text += ` ${Math.abs(gap).toFixed(1)} ${gap > 0 ? 'behind' : 'ahead'}.`;
+  }
+  if (i === sim.LAPS - 2) text += ' Last lap.';
+  say(text);
 }
 
 function frame() {
@@ -233,8 +265,15 @@ function finish() {
     text += margin < 0 ? ` You beat the computer by ${by}.` : ` The computer beat you by ${by}.`;
   }
   message(text);
+  let spoken = `Finished. ${spokenTime(record.time)}.`;
+  if (best === record) spoken += ' New best.';
+  if (racingComputer()) spoken += record.time < rival.time ? ' You won.' : ' The computer won.';
+  say(spoken);
+  addEntry(historyEntry(record, racingComputer() ? 'vs computer' : 'vs ghost'));
   renderRecords();
 }
+
+const historyEntry = (r, name) => ({ type: 'race', date: r.date, name: `2 km ${name}`.trim(), seconds: r.time, avgWatts: r.avgWatts });
 
 function renderRecords() {
   const describe = (r) =>
@@ -258,6 +297,15 @@ function drawTrack() {
   const g = canvas.getContext('2d');
   g.setTransform(scale, 0, 0, scale, 0, 0);
   g.clearRect(0, 0, width, height);
+
+  const shown = ride ?? { t: 0, d: 0 };
+  const rivalD = rival ? sim.distanceAtTime(rival.trace, shown.t) : null;
+  const rivalColour = racingComputer() ? '#f0b429' : '#c9d4e0';
+  if (!overhead) {
+    const name = racingComputer() ? 'Computer' : 'Ghost';
+    drawRiderView(g, width, height, shown.d, rival && { d: rivalD, colour: rivalColour, name });
+    return;
+  }
 
   const margin = Math.max(14, height * 0.05);
   const trackW = sim.STRAIGHT_M + 2 * sim.BEND_R;
@@ -289,11 +337,7 @@ function drawTrack() {
     g.fillStyle = colour;
     g.fill();
   };
-  const shown = ride ?? { t: 0, d: 0 };
-  if (rival) {
-    const colour = racingComputer() ? '#d29922' : 'rgba(230, 237, 243, 0.45)';
-    dot(sim.distanceAtTime(rival.trace, shown.t), colour);
-  }
+  if (rival) dot(rivalD, racingComputer() ? '#d29922' : 'rgba(230, 237, 243, 0.45)');
   dot(shown.d, '#f85149');
 }
 
@@ -386,6 +430,22 @@ window.addEventListener('ftp-changed', () => {
   chooseRival();
   render();
 });
+function setView(value) {
+  overhead = value;
+  $('view').textContent = overhead ? 'Rider view' : 'Track view';
+  try {
+    localStorage.setItem(VIEW_KEY, overhead ? 'overhead' : 'rider');
+  } catch {
+    // not remembered
+  }
+  drawTrack();
+}
+$('view').addEventListener('click', () => setView(!overhead));
+$('speech').checked = speechOn();
+$('speech').addEventListener('change', () => {
+  setSpeech($('speech').checked);
+  say('Spoken cues on');
+});
 new ResizeObserver(drawTrack).observe($('trackBox'));
 $('change').addEventListener('click', changeRace);
 for (const button of document.querySelectorAll('nav button')) {
@@ -396,7 +456,13 @@ setInterval(() => {
   if (running) render();
 }, 250);
 
+seedHistory([best, last].filter((r, i, all) => r && all.findIndex((o) => o?.date === r.date) === i).map((r) => historyEntry(r, '')));
 loadSettings();
+try {
+  setView(localStorage.getItem(VIEW_KEY) === 'overhead');
+} catch {
+  setView(false);
+}
 loadRace();
 chooseRival();
 renderRecords();
