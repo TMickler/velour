@@ -2,6 +2,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: #0d1117; color: #e6edf3; font: 16px/1.4 system-ui, sans-serif; }
 [hidden] { display: none !important; }
+#crash { position: fixed; top: 0; left: 0; right: 0; z-index: 10; padding: 10px 16px; background: #b62324; color: #fff; font-weight: 600; }
 button {
   padding: 14px 18px; border: 0; border-radius: 10px;
   font: 600 18px system-ui, sans-serif; background: #2f81f7; color: #fff;
