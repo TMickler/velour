@@ -1,7 +1,7 @@
 // Rider's-eye view of the 250 m track, drawn in perspective on a 2D canvas.
-import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=27';
-import * as mark from './markings.js?v=27';
-import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=27';
+import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=28';
+import * as mark from './markings.js?v=28';
+import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=28';
 
 const INNER = -0.5; // metres right of the rider's line: the inner edge of the track
 const OUTER = INNER + mark.TRACK_WIDTH; // the top of the banking
@@ -123,7 +123,7 @@ const BOARDS = [
   ['#f0b429', '#111111', 'RIO 250'],
   ['#c62f2f', '#ffffff', 'KICK IT'],
   ['#2f7d4f', '#ffffff', 'VELOUR'],
-  ['#e8ecf2', '#1f4f99', '2 KM PURSUIT'],
+  ['#e8ecf2', '#1f4f99', 'FULL GAS'],
 ];
 let boardStrip = null;
 function boards() {
@@ -226,93 +226,21 @@ function drawRival(g, at, colour, tilt, crank) {
   g.restore();
 }
 
-// Your own front end: track drops (no brakes), stem, front wheel, and your gloved hands.
-// Drawn around (0, 0) at the bottom centre of the view; u sets the size.
+// Your own handlebars, hands and front wheel: a picture rendered by tools/cockpit.py.
+const cockpit = typeof Image === 'undefined' ? null : new Image();
+if (cockpit) cockpit.src = 'cockpit.webp?v=28';
+export const onCockpit = (redraw) => cockpit?.addEventListener('load', redraw);
+const M_PER_TURN = 7; // metres ridden per turn of the pedals, near enough
+
 function drawBike(g, width, height, d, tilt) {
+  if (!cockpit?.naturalWidth) return;
   const u = Math.min(width, height * 1.5);
+  const w = u * 0.94;
+  const h = (w * cockpit.naturalHeight) / cockpit.naturalWidth;
   g.save();
   g.translate(width / 2, height + u * 0.12); // pivot below the screen, like the tyre contact
-  g.rotate(tilt);
-  g.translate(0, -u * 0.12);
-  const P = (x, y) => [x * u, y * u];
-  const metal = g.createLinearGradient(-0.03 * u, 0, 0.03 * u, 0);
-  metal.addColorStop(0, '#3a414c');
-  metal.addColorStop(0.45, '#c9d1dc');
-  metal.addColorStop(1, '#2b313a');
-
-  // Front wheel stretching away under the bars, with the tread rushing past.
-  g.fillStyle = '#07090c';
-  g.beginPath();
-  g.moveTo(...P(-0.022, -0.02));
-  g.quadraticCurveTo(...P(-0.018, -0.2), ...P(0, -0.215));
-  g.quadraticCurveTo(...P(0.018, -0.2), ...P(0.022, -0.02));
-  g.closePath();
-  g.fill();
-  g.setLineDash([0.012 * u, 0.018 * u]);
-  g.lineDashOffset = d * u * 0.02;
-  stroke(g, [P(0, -0.02), P(0, -0.205)], 0.008 * u, '#3b434f');
-  g.setLineDash([]);
-  for (const side of [-1, 1]) stroke(g, [P(side * 0.03, 0.04), P(side * 0.02, -0.075)], 0.014 * u, '#b3302b'); // fork
-
-  // Stem and clamp.
-  g.fillStyle = metal;
-  g.beginPath();
-  g.moveTo(...P(-0.026, 0.06));
-  g.lineTo(...P(-0.017, -0.082));
-  g.lineTo(...P(0.017, -0.082));
-  g.lineTo(...P(0.026, 0.06));
-  g.closePath();
-  g.fill();
-
-  for (const side of [-1, 1]) {
-    // Each half of the bar: along the top, forward into the hook, then down to the drop end.
-    const path = () => {
-      g.beginPath();
-      g.moveTo(...P(0, -0.082));
-      g.lineTo(...P(side * 0.11, -0.084));
-      g.bezierCurveTo(...P(side * 0.175, -0.088), ...P(side * 0.19, -0.14), ...P(side * 0.2, -0.095));
-      g.bezierCurveTo(...P(side * 0.215, -0.04), ...P(side * 0.2, -0.008), ...P(side * 0.165, 0.012));
-    };
-    g.lineCap = 'round';
-    path();
-    g.strokeStyle = '#0a0c10';
-    g.lineWidth = 0.028 * u;
-    g.stroke();
-    path();
-    g.strokeStyle = '#4b5462'; // highlight along the top of the tube
-    g.lineWidth = 0.007 * u;
-    g.stroke();
-    g.setLineDash([0.004 * u, 0.012 * u]); // edges of the wrapped bar tape
-    path();
-    g.strokeStyle = '#2a303a';
-    g.lineWidth = 0.028 * u;
-    g.stroke();
-    g.setLineDash([]);
-    stroke(g, [P(0, -0.082), P(side * 0.045, -0.083)], 0.022 * u, metal); // bare alloy by the stem
-    stroke(g, [P(side * 0.158, 0.016), P(side * 0.17, 0.009)], 0.03 * u, '#c9d1dc'); // end plug
-
-    // Arm and gloved hand wrapped round the drop.
-    stroke(g, [P(side * 0.36, 0.12), P(side * 0.26, 0.005)], 0.075 * u, '#b3302b'); // sleeve
-    stroke(g, [P(side * 0.27, 0.015), P(side * 0.232, -0.038)], 0.05 * u, '#8f2521'); // cuff
-    g.fillStyle = '#171b22';
-    g.beginPath();
-    g.ellipse(...P(side * 0.215, -0.058), 0.034 * u, 0.046 * u, side * -0.45, 0, 2 * Math.PI);
-    g.fill();
-    for (let finger = 0; finger < 4; finger += 1) {
-      const y = -0.09 + finger * 0.019;
-      stroke(g, [P(side * 0.222, y + 0.006), P(side * 0.188, y)], 0.017 * u, '#232934');
-    }
-    stroke(g, [P(side * 0.205, -0.03), P(side * 0.176, -0.052)], 0.019 * u, '#232934'); // thumb
-  }
-  stroke(g, [P(-0.018, -0.082), P(0.018, -0.082)], 0.038 * u, metal); // face plate
-  g.fillStyle = '#1b2029';
-  for (const x of [-0.011, 0.011]) {
-    for (const y of [-0.093, -0.071]) {
-      g.beginPath();
-      g.arc(x * u, y * u, 0.0035 * u, 0, 2 * Math.PI); // bolts
-      g.fill();
-    }
-  }
+  g.rotate(tilt + 0.005 * Math.sin((d * 2 * Math.PI) / M_PER_TURN)); // and rocking a little with each stroke
+  g.drawImage(cockpit, -w / 2, -u * 0.12 - h * 0.74, w, h);
   g.restore();
 }
 

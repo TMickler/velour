@@ -6,7 +6,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const root = path.join(__dirname, '..');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json' };
 const OLD_WORKER = `
   self.addEventListener('install', (e) => e.waitUntil(caches.open('velour-v24').then((c) => c.add('./style.css')).then(() => self.skipWaiting())));
   self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));

@@ -1,13 +1,19 @@
 // A scratch race: you and a field of computer riders, all on one track, with drafting.
 // Pure, so it runs in Node tests.
-import * as sim from './sim.js?v=27';
+import * as sim from './sim.js?v=28';
 
 export const BIKE_M = 1.8; // front wheel to back wheel
 export const LANE_M = 0.9; // one rider's width up the banking
 const BESIDE_M = BIKE_M + 0.1; // closer than this, wheels overlap and riders must be side by side
 const SEE_M = 60; // a rider further ahead than this is a break, not a wheel to sit on
 const YOUR_TURN_S = 5; // on the front, before someone comes through to take over
-const START_S = 6; // everyone goes hard off the line
+const DRAFT_BUILDS_S = 1.5; // it takes a moment to settle into someone's shelter
+const DRAFT_FADES_S = 0.6;
+const LANES_PER_S = 2.2;
+const LANE_SHOWN_S = 0.35; // softens the start and end of a move, on screen only
+const EASY_LAP_M = 250; // ridden together before the race
+const EASY_PACE = 0.82; // of the speed the field's power would hold
+const EASY_RAMP_S = 8;
 
 const NAMES = ['Ana', 'Bruno', 'Carla', 'Diego', 'Elena', 'Felipe', 'Gabi', 'Hugo'];
 const COLOURS = ['#f0b429', '#3fb950', '#a371f7', '#58a6ff', '#f0f3f6', '#f778ba', '#56d4dd', '#ff7b72'];
@@ -33,17 +39,17 @@ function random(seed) {
 }
 
 // `watts` is the field's typical sustainable power. Rider 0 is you.
-export function createField({ watts, settings, count = 6, seed = Date.now() }) {
+export function createField({ watts, settings, count = 6, seed = Date.now(), raceM = sim.RACE_M }) {
   const rand = random(seed);
   const between = (low, high) => low + (high - low) * rand();
-  const riders = [{ name: 'You', colour: '#f85149', you: true, ride: sim.createRide(settings) }];
+  const riders = [{ name: 'You', colour: '#f85149', you: true, ride: sim.createRide(settings, raceM) }];
   for (let i = 0; i < count; i += 1) {
     const cp = watts * between(0.92, 1.08);
     const wMax = between(12000, 18000);
     riders.push({
       name: NAMES[i % NAMES.length],
       colour: COLOURS[i % COLOURS.length],
-      ride: sim.createRide({ riderKg: between(62, 82), bikeKg: 8, cda: between(0.22, 0.26) }),
+      ride: sim.createRide({ riderKg: between(62, 82), bikeKg: 8, cda: between(0.22, 0.26) }, raceM),
       cp,
       wMax,
       wBal: wMax,
@@ -56,9 +62,30 @@ export function createField({ watts, settings, count = 6, seed = Date.now() }) {
     });
   }
   for (const [i, r] of riders.entries()) {
-    Object.assign(r, { pos: 0, lane: i, laneNow: i, draft: 1, rolled: 0 });
+    // Two by two behind the line, half on the inside and half a lane up. You are in the second pair.
+    const slot = i === 0 ? 2 : i <= 2 ? i - 1 : i;
+    const lane = slot % 2;
+    const behind = Math.floor(slot / 2) * (BIKE_M + 1.1) + lane * 0.7;
+    Object.assign(r, { behind, lane, laneNow: lane, laneShown: lane, draft: 1, rolled: 0 });
   }
-  return { t: 0, riders, you: riders[0], rand, watts, yourWatts: 0, pushing: false };
+  const easyV = EASY_PACE * sim.steadySpeed(watts, settings);
+  const field = { t: 0, raceM, riders, you: riders[0], rand, watts, yourWatts: 0, pushing: false, easyV, easyS: EASY_LAP_M / easyV + EASY_RAMP_S / 2 };
+  rollUp(field, 0);
+  return field;
+}
+
+// A rolling start: everyone rides an easy lap together, and the race is on when the front reaches the line,
+// `left` seconds from now. Nobody can be dropped before then.
+export function rollUp(field, left) {
+  const t = Math.max(0, field.easyS - left);
+  const v = field.easyV * Math.min(1, t / EASY_RAMP_S);
+  const done = t < EASY_RAMP_S ? (v * t) / 2 : field.easyV * (t - EASY_RAMP_S / 2);
+  for (const r of field.riders) {
+    r.ride.v = v;
+    r.ride.d = done - EASY_LAP_M - r.behind;
+    r.ride.trace = [[0, r.ride.d, 0]];
+    r.pos = r.ride.d;
+  }
 }
 
 const ahead = (r, others, test) => {
@@ -90,36 +117,36 @@ function placeLanes(field, dt) {
     while (placed.some((o) => clash(o) && Math.abs(o.lane - lane) < 0.9)) lane += 1;
     r.lane = lane;
     placed.push(r);
-    const move = Math.sign(lane - r.laneNow) * Math.min(Math.abs(lane - r.laneNow), 3 * dt);
+    const move = Math.sign(lane - r.laneNow) * Math.min(Math.abs(lane - r.laneNow), LANES_PER_S * dt);
     r.laneNow += move;
+    r.laneShown += ((r.laneNow - r.laneShown) * dt) / LANE_SHOWN_S;
   }
 }
 
-function setDrafts(field) {
+function setDrafts(field, dt) {
   for (const r of field.riders) {
     const sameLane = (o) => Math.abs(o.laneNow - r.laneNow) < 0.6;
     const front = ahead(r, field.riders, sameLane);
-    if (!front) {
-      r.draft = 1;
-      continue;
+    let target = 1;
+    if (front) {
+      let inLine = 1;
+      for (let x = front, next; (next = ahead(x, field.riders, sameLane)) && next.pos - BIKE_M - x.pos < 3; x = next) inLine += 1;
+      target = draftFactor(front.pos - BIKE_M - r.pos, inLine);
     }
-    let inLine = 1;
-    for (let x = front, next; (next = ahead(x, field.riders, sameLane)) && next.pos - BIKE_M - x.pos < 3; x = next) inLine += 1;
-    r.draft = draftFactor(front.pos - BIKE_M - r.pos, inLine);
+    r.draft += ((target - r.draft) * dt) / (target < r.draft ? DRAFT_BUILDS_S : DRAFT_FADES_S);
   }
 }
 
 // What a computer rider pushes this instant: wheel-sitting, pulls, attacks and the sprint.
 function decide(field, r, dt) {
   const { ride } = r;
-  const toGo = sim.RACE_M - ride.d;
+  const toGo = field.raceM - ride.d;
   const maxPower = r.cp + (r.wBal / r.wMax) * (r.peak - r.cp);
   // Riders alongside count too, so whoever is a little behind drops in line rather than riding abreast.
   const wheel = ahead(r, field.riders, (o) => o.mode !== 'swing' && o.pos - r.pos < SEE_M && !o.ride.finished);
   const behind = field.riders.filter((o) => o !== r && o.pos < r.pos && r.pos - o.pos < 6 && o.mode !== 'swing');
   r.timer += dt;
 
-  if (field.t < START_S) return Math.min(maxPower, r.cp * 1.25);
   if (toGo <= r.sprintAt) {
     r.mode = 'sprint';
     return maxPower;
@@ -141,7 +168,7 @@ function decide(field, r, dt) {
   }
   // Now and then, someone with legs left tries to get away.
   const fresh = r.wBal > 0.7 * r.wMax;
-  if (fresh && toGo > 450 && toGo < 1700 && field.rand() < dt / 200) {
+  if (fresh && toGo > 450 && toGo < field.raceM - 300 && field.rand() < dt / 200) {
     Object.assign(r, { mode: 'attack', timer: 0, attackFor: 8 + field.rand() * 8, attackPower: 1.45 + field.rand() * 0.2 });
     return Math.min(maxPower, r.cp * r.attackPower);
   }
@@ -153,7 +180,7 @@ function decide(field, r, dt) {
       Object.assign(r, { mode: 'swing', timer: 0 });
       return r.cp * 0.7;
     }
-    return r.cp * (0.98 + 0.1 * (ride.d / sim.RACE_M)); // a short turn on the front can be above CP
+    return r.cp * (0.98 + 0.1 * (ride.d / field.raceM)); // a short turn on the front can be above CP
   }
   // Your turn on the front is short: then whoever is on your wheel comes through.
   if (wheel.you && !ahead(wheel, field.riders, (o) => o.pos - wheel.pos < SEE_M)) {
@@ -182,10 +209,10 @@ const HOLD_M = 1;
 const HOLD_WITHIN_M = 8;
 const HOLD_BACK_W = 150;
 export const PASS_AT = 1.08; // times the field's typical power, to come past
-const SETTLE_AT = 0.95; // and to settle back onto a wheel
+const SETTLE_AT = 1.02; // and to settle back onto a wheel
 const PUSH_OVER_S = 3; // power is averaged over about this long, so one uneven stroke is not a move
 const SPRINT_M = 300;
-const passing = (field) => field.pushing || sim.RACE_M - field.you.ride.d < SPRINT_M;
+const passing = (field) => field.pushing || field.raceM - field.you.ride.d < SPRINT_M;
 
 function feelPush(field, watts, dt) {
   field.yourWatts += ((watts - field.yourWatts) * dt) / PUSH_OVER_S;
@@ -194,7 +221,7 @@ function feelPush(field, watts, dt) {
 
 function holdWheel(field, watts) {
   const you = field.you;
-  if (field.t < START_S || watts <= 0) return watts;
+  if (watts <= 0) return watts;
   const wheel = ahead(you, field.riders, (o) => o.mode !== 'swing' && !o.ride.finished && o.pos - you.pos > BIKE_M - 0.3);
   const gap = wheel ? wheel.pos - BIKE_M - you.pos : Infinity;
   if (gap > HOLD_WITHIN_M) return watts;
@@ -221,7 +248,7 @@ export function advanceField(field, toT, powerAt) {
   const dt = sim.STEP_S;
   while (field.t + dt <= toT + 1e-9) {
     placeLanes(field, dt);
-    setDrafts(field);
+    setDrafts(field, dt);
     // Everyone decides from the same moment, then everyone moves.
     const yourWatts = powerAt(field.t);
     feelPush(field, yourWatts, dt);

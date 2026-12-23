@@ -1,20 +1,21 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=27';
-import * as trainer from './control.js?v=27';
-import { getFtp } from './ftp.js?v=27';
-import * as mark from './markings.js?v=27';
-import { drawRiderView } from './view3d.js?v=27';
-import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=27';
-import { addEntry, seedHistory } from './history.js?v=27';
-import * as pack from './field.js?v=27';
-import * as sound from './sound.js?v=27';
-import * as ending from './finish.js?v=27';
+import * as sim from './sim.js?v=28';
+import * as trainer from './control.js?v=28';
+import { getFtp } from './ftp.js?v=28';
+import * as mark from './markings.js?v=28';
+import { drawRiderView, onCockpit } from './view3d.js?v=28';
+import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=28';
+import { addEntry, seedHistory } from './history.js?v=28';
+import * as pack from './field.js?v=28';
+import * as sound from './sound.js?v=28';
+import * as ending from './finish.js?v=28';
 
 const BOARD_EARLY_M = 50; // how far before the line the coach's lap board changes
 
-// Keyed by distance, so earlier 4 km rides are left alone.
-const BEST_KEY = 'velour.best.2000';
-const LAST_KEY = 'velour.last.2000';
+// A best and a last ride for each distance.
+const bestKey = (m) => `velour.best.${m}`;
+const lastKey = (m) => `velour.last.${m}`;
+const PLACE_SETTLES_MS = 1500; // a place is shown once it has held this long, so passing does not flicker
 const RACE_KEY = 'velour.race';
 const SETTINGS_KEY = 'velour.settings';
 const VIEW_KEY = 'velour.view';
@@ -30,13 +31,14 @@ let readings = []; // { at: ms, watts }
 let ride = null;
 let startAt = 0; // performance.now() at the start gun
 let running = false; // true during the countdown and the ride
-let best = load(BEST_KEY);
-let last = load(LAST_KEY);
+let best = null; // at the chosen distance
+let last = null;
 let rival = null; // ghost or computer; fixed for the length of a ride, even if the ride beats it
 let overhead = false; // false: rider's-eye view
 let counted = null; // last countdown number spoken
 let field = null; // the scratch race, when racing a field
 let draftSentAt = 0;
+let place = { shown: 0, next: 0, since: 0 };
 let rolling = null; // just after the line: { at: performance.now(), v }
 let wheel = []; // the trainer's own wheel speed through the race, km/h
 
@@ -84,6 +86,16 @@ function readSettings() {
 const racingComputer = () => $('opponent').value !== 'ghost';
 const racingField = () => $('opponent').value === 'field';
 const FIELD_SIZE = 6;
+const raceM = () => ride?.raceM ?? Number($('distance').value);
+const lapCount = () => raceM() / sim.LAP_M;
+// Seconds until the race itself starts, and until the bikes first move: a field rides an easy lap before the gun.
+const gunIn = () => (startAt - performance.now()) / 1000;
+const rollIn = () => gunIn() - (field ? field.easyS : 0);
+
+function loadRecords() {
+  best = load(bestKey(raceM()));
+  last = load(lastKey(raceM()));
+}
 
 function loadRace() {
   let stored = {};
@@ -94,6 +106,8 @@ function loadRace() {
   }
   if (['ghost', 'field'].includes(stored.opponent) || Object.hasOwn(sim.STYLES, stored.opponent)) $('opponent').value = stored.opponent;
   if (stored.pct) $('rivalPct').value = stored.pct;
+  if (sim.DISTANCES.includes(stored.metres)) $('distance').value = stored.metres;
+  loadRecords();
 }
 
 function chooseRival() {
@@ -112,7 +126,7 @@ function chooseRival() {
     if (racingField()) {
       rival = null;
     } else {
-      rival = sim.computerRide(watts, $('opponent').value, readSettings());
+      rival = sim.computerRide(watts, $('opponent').value, readSettings(), raceM());
       $('rivalTime').textContent = sim.formatTime(rival.time);
     }
   } else {
@@ -136,8 +150,10 @@ function changeRace() {
   field = null;
   setPhase('setup');
   $('splits').replaceChildren();
+  loadRecords();
+  renderRecords();
   chooseRival();
-  save(RACE_KEY, { opponent: $('opponent').value, pct: Number($('rivalPct').value) });
+  save(RACE_KEY, { opponent: $('opponent').value, pct: Number($('rivalPct').value), metres: raceM() });
   render();
 }
 
@@ -158,7 +174,7 @@ function message(text) {
 // 'setup', 'riding' or 'done': the stylesheet shows the right controls for each.
 function setPhase(phase) {
   document.body.dataset.phase = phase;
-  $('start').textContent = phase === 'done' ? 'Race again' : 'Start 2 km';
+  $('start').textContent = phase === 'done' ? 'Race again' : `Start ${sim.distanceName(raceM())}`;
 }
 
 function showPage(id) {
@@ -184,7 +200,7 @@ function setRunning(value) {
   }
   $('start').hidden = value;
   $('stop').hidden = !value;
-  for (const id of ['riderKg', 'bikeKg', 'cda', 'opponent', 'rivalPct', 'import']) $(id).disabled = value;
+  for (const id of ['riderKg', 'bikeKg', 'cda', 'distance', 'opponent', 'rivalPct', 'import']) $(id).disabled = value;
   $('start').disabled = !connected;
 }
 
@@ -199,15 +215,17 @@ function start() {
   chooseRival();
   if (racingField()) {
     const watts = (Number($('rivalPct').value) * getFtp()) / 100;
-    field = pack.createField({ watts, settings: readSettings(), count: FIELD_SIZE });
+    field = pack.createField({ watts, settings: readSettings(), count: FIELD_SIZE, raceM: Number($('distance').value) });
+    pack.rollUp(field, field.easyS);
     ride = field.you.ride;
+    place = { shown: 0, next: 0, since: 0 };
   } else {
     field = null;
-    ride = sim.createRide(readSettings());
+    ride = sim.createRide(readSettings(), Number($('distance').value));
   }
-  startAt = performance.now() + Number($('countdown').value) * 1000;
+  startAt = performance.now() + (Number($('countdown').value) + (field ? field.easyS : 0)) * 1000;
   setRunning(true);
-  message('Get ready. Standing start.');
+  message(field ? 'Get ready. An easy lap together, then the race starts at the line.' : 'Get ready. Standing start.');
   $('splits').replaceChildren();
   requestAnimationFrame(frame);
 }
@@ -230,6 +248,13 @@ function tick() {
   if (!running) return;
   const elapsed = (performance.now() - startAt) / 1000;
   if (elapsed < 0) {
+    if (field && rollIn() <= 0) {
+      if (counted === null) {
+        counted = 'easy';
+        say('Easy lap. The race starts at the line.');
+      }
+      pack.rollUp(field, -elapsed);
+    }
     const count = Math.ceil(-elapsed);
     if (count <= 5 && count !== counted) {
       counted = count;
@@ -264,14 +289,14 @@ function tick() {
 function sayLap(i) {
   const total = ride.splits[i];
   let text = `Lap ${i + 1}. ${(total - (ride.splits[i - 1] ?? 0)).toFixed(1)}.`;
-  if (i === sim.LAPS - 2) sound.bell();
+  if (i === lapCount() - 2) sound.bell();
   if (field) {
     text += ` ${pack.ordinal(pack.position(field))}.`;
   } else if (rival) {
     const gap = total - rival.splits[i];
     text += ` ${Math.abs(gap).toFixed(1)} ${gap > 0 ? 'behind' : 'ahead'}.`;
   }
-  if (i === sim.LAPS - 2) text += ' Last lap.';
+  if (i === lapCount() - 2) text += ' Last lap.';
   say(text);
 }
 
@@ -341,7 +366,7 @@ function finish() {
   trainer.setTrack();
   const record = sim.toRecord(ride, new Date().toISOString());
   last = record;
-  save(LAST_KEY, record);
+  save(lastKey(raceM()), record);
   noteWheel(record);
   if (field) return finishField(record);
 
@@ -357,7 +382,7 @@ function finish() {
     if (best) text += ` New best by ${(best.time - record.time).toFixed(2)} s.`;
     else text += ' Saved as your first best.';
     best = record;
-    if (!save(BEST_KEY, record)) text += ' It could not be stored on this phone, so export it now.';
+    if (!save(bestKey(raceM()), record)) text += ' It could not be stored on this phone, so export it now.';
   } else {
     text += ` ${(record.time - best.time).toFixed(2)} s off your best.`;
   }
@@ -398,7 +423,7 @@ function finishField(record) {
   renderRecords();
 }
 
-const historyEntry = (r, name) => ({ type: 'race', date: r.date, name: `2 km ${name}`.trim(), seconds: r.time, avgWatts: r.avgWatts });
+const historyEntry = (r, name) => ({ type: 'race', date: r.date, metres: sim.recordDistance(r), name: `${sim.distanceName(sim.recordDistance(r))} ${name}`.trim(), seconds: r.time, avgWatts: r.avgWatts });
 
 function renderRecords() {
   const describe = (r) =>
@@ -413,8 +438,8 @@ function renderRecords() {
 function rivalAt(t) {
   const d = sim.distanceAtTime(rival.trace, t);
   if (t <= rival.time) return d;
-  const v = (sim.RACE_M - sim.distanceAtTime(rival.trace, rival.time - 1));
-  return sim.RACE_M + ending.rolled(v, t - rival.time);
+  const v = raceM() - sim.distanceAtTime(rival.trace, rival.time - 1);
+  return raceM() + ending.rolled(v, t - rival.time);
 }
 
 function drawTrack() {
@@ -441,11 +466,11 @@ function drawTrack() {
   const others = field ? field.riders.filter((r) => !r.you) : [];
   if (!overhead) {
     // The coach's board shows the laps left at the line you are coming to, from the last bend on.
-    const lapsToGo = Math.max(0, sim.LAPS - Math.floor((shown.d + BOARD_EARLY_M) / sim.LAP_M));
+    const lapsToGo = Math.max(0, lapCount() - Math.max(0, Math.floor((shown.d + BOARD_EARLY_M) / sim.LAP_M)));
     const riders = field
-      ? others.map((r) => ({ d: line + r.pos, offset: 0.4 + r.laneNow * pack.LANE_M, colour: r.colour }))
+      ? others.map((r) => ({ d: line + r.pos, offset: 0.4 + r.laneShown * pack.LANE_M, colour: r.colour }))
       : rival ? [{ d: rivalD, offset: 1.3, colour: rivalColour }] : [];
-    drawRiderView(g, width, height, youD, { riders, label: rolling ? null : viewLabel(shown.d, rivalD, rivalColour), lapsToGo, offset: field ? 0.4 + field.you.laneNow * pack.LANE_M : 0.4 });
+    drawRiderView(g, width, height, youD, { riders, label: rolling ? null : viewLabel(shown.d, rivalD, rivalColour), lapsToGo, offset: field ? 0.4 + field.you.laneShown * pack.LANE_M : 0.4 });
     return;
   }
 
@@ -502,13 +527,13 @@ function drawTrack() {
   if (rival) dot(rivalD, racingComputer() ? '#d29922' : 'rgba(230, 237, 243, 0.45)');
   for (const r of others) {
     g.beginPath();
-    g.arc(...beside(line + r.pos, up(0.4 + r.laneNow * pack.LANE_M)), 6 * bold, 0, 2 * Math.PI);
+    g.arc(...beside(line + r.pos, up(0.4 + r.laneShown * pack.LANE_M)), 6 * bold, 0, 2 * Math.PI);
     g.fillStyle = r.colour;
     g.fill();
   }
   if (field) {
     g.beginPath();
-    g.arc(...beside(youD, up(0.4 + field.you.laneNow * pack.LANE_M)), 7 * bold, 0, 2 * Math.PI);
+    g.arc(...beside(youD, up(0.4 + field.you.laneShown * pack.LANE_M)), 7 * bold, 0, 2 * Math.PI);
     g.fillStyle = '#f85149';
     g.fill();
   } else {
@@ -518,18 +543,31 @@ function drawTrack() {
 
 const metres = (m) => (Math.abs(m) < 10 ? Math.abs(m).toFixed(1) : Math.round(Math.abs(m)));
 
+// Your place, once it has settled.
+function steadyPlace() {
+  const now = pack.position(field);
+  if (now !== place.next) place = { ...place, next: now, since: performance.now() };
+  if (!place.shown || ride.finished || performance.now() - place.since >= PLACE_SETTLES_MS) place.shown = now;
+  return place.shown;
+}
+
 // The banner across the top of the rider's view.
 function viewLabel(d, rivalD, colour) {
+  if (field && ride.t === 0 && d < 0) {
+    return { text: `Easy lap · race starts in ${metres(-d - field.you.behind)} m`, colour: '#f0b429' };
+  }
   if (field) {
-    const place = pack.position(field);
+    const shown = steadyPlace();
     const order = [...field.riders].sort((a, b) => b.pos - a.pos);
     const you = field.you;
-    if (place === 1) {
+    if (shown === 1) {
       const next = order.find((r) => r !== you);
-      return { text: `Leading · ${next.name} ${metres(you.pos - next.pos)} m back`, colour: '#3fb950' };
+      const gap = you.pos - next.pos;
+      return { text: `Leading · ${next.name} ${metres(gap)} m ${gap < 0 ? 'ahead' : 'back'}`, colour: '#3fb950' };
     }
     const leader = order[0];
-    return { text: `${pack.ordinal(place)} of ${field.riders.length} · ${leader.name} leads by ${metres(leader.pos - you.pos)} m`, colour: '#e6edf3' };
+    if (leader === you) return { text: 'Coming past', colour: '#3fb950' };
+    return { text: `${pack.ordinal(shown)} of ${field.riders.length} · ${leader.name} leads by ${metres(leader.pos - you.pos)} m`, colour: '#e6edf3' };
   }
   if (rivalD === null) return null;
   const gap = rivalD - d;
@@ -548,36 +586,39 @@ function closeness(d, rivalD) {
 }
 
 function render() {
-  const countdown = running ? Math.ceil((startAt - performance.now()) / 1000) : 0;
+  // Counting down to the first pedal stroke, and in a field race also the last seconds of the easy lap.
+  const toGun = gunIn();
+  const easy = running && field && rollIn() <= 0 && toGun > 0;
+  const countdown = !running ? 0 : easy ? (toGun <= 5 ? Math.ceil(toGun) : 0) : Math.ceil(rollIn());
   const t = ride?.t ?? 0;
-  const d = ride?.d ?? 0;
-  $('clock').textContent = countdown > 0 ? countdown : sim.formatTime(t);
+  const d = Math.max(0, ride?.d ?? 0);
+  $('clock').textContent = easy ? `−${Math.ceil(toGun)}` : countdown > 0 ? countdown : sim.formatTime(t);
   $('countdownBig').hidden = !(countdown > 0);
   $('countdownBig').textContent = countdown > 0 ? countdown : '';
   $('speed').textContent = ((ride?.v ?? 0) * 3.6).toFixed(1);
-  $('lap').textContent = `${Math.min(sim.LAPS, Math.floor(d / sim.LAP_M) + 1)}/${sim.LAPS}`;
-  $('toGo').textContent = Math.ceil(sim.RACE_M - d);
+  $('lap').textContent = easy ? 'easy' : `${Math.min(lapCount(), Math.floor(d / sim.LAP_M) + 1)}/${lapCount()}`;
+  $('toGo').textContent = Math.ceil(raceM() - d);
 
   if (field) {
-    const place = pack.position(field);
-    $('gap').textContent = pack.ordinal(place);
-    $('gap').dataset.state = place === 1 ? 'ahead' : '';
+    const shown = steadyPlace();
+    $('gap').textContent = t > 0 ? pack.ordinal(shown) : '--';
+    $('gap').dataset.state = t > 0 && shown === 1 ? 'ahead' : '';
   } else {
     const gap = rival && d > 0 ? t - sim.timeAtDistance(rival.trace, d) : null;
     $('gap').textContent = gap === null ? '--' : sim.formatGap(gap);
     $('gap').dataset.state = gap === null ? '' : gap > 0 ? 'behind' : 'ahead';
   }
-  const toLine = Math.ceil(sim.RACE_M - d);
+  const toLine = Math.ceil(raceM() - d);
   $('toLine').hidden = !(running && toLine <= 200 && toLine > 0);
   if (toLine <= 200) $('toLine').innerHTML = `${toLine}<small> m</small>`;
   const draft = field && running ? Math.round((1 - field.you.draft) * 100) : 0;
-  $('draftChip').hidden = !(field && running);
+  $('draftChip').hidden = !(field && running && t > 0);
   $('draft').textContent = `${draft}%`;
   $('draftChip').dataset.on = draft >= 5;
-  if (running && ride && countdown <= 0) {
+  if (running && ride && rollIn() <= 0) {
     const rivalD = rival ? sim.distanceAtTime(rival.trace, t) : null;
-    const lapsToGo = sim.LAPS - Math.floor(d / sim.LAP_M);
-    sound.update({ speed: ride.v, level: sound.crowdLevel({ closeM: closeness(d, rivalD), lapsToGo, toGo: sim.RACE_M - d }) });
+    const lapsToGo = lapCount() - Math.floor(d / sim.LAP_M);
+    sound.update({ speed: ride.v, level: sound.crowdLevel({ closeM: closeness(d, rivalD), lapsToGo, toGo: raceM() - d }) });
   }
   drawTrack();
 }
@@ -617,10 +658,13 @@ async function importRecord(event) {
   event.target.value = '';
   if (!file) return;
   const record = sim.parseRecord(await file.text());
-  if (!record) return message('That file is not a Velour 2 km ride.');
+  if (!record) return message('That file is not a Velour race.');
+  $('distance').value = sim.recordDistance(record);
+  ride = null;
+  loadRecords();
   if (best && record.time >= best.time && !confirm('This ride is not faster than your best. Replace it anyway?')) return;
   best = record;
-  save(BEST_KEY, record);
+  save(bestKey(raceM()), record);
   $('opponent').value = 'ghost';
   renderRecords();
   changeRace();
@@ -652,7 +696,7 @@ $('exportCsv').addEventListener('click', () => exportRecord(best, 'csv'));
 $('exportLast').addEventListener('click', () => exportRecord(last, 'csv'));
 $('copyBest').addEventListener('click', copyBest);
 $('import').addEventListener('change', importRecord);
-for (const id of ['riderKg', 'bikeKg', 'cda', 'opponent', 'rivalPct']) {
+for (const id of ['riderKg', 'bikeKg', 'cda', 'distance', 'opponent', 'rivalPct']) {
   $(id).addEventListener('change', changeRace);
 }
 window.addEventListener('ftp-changed', () => {
@@ -678,6 +722,7 @@ $('speech').addEventListener('change', () => {
   setSpeech($('speech').checked);
   say('Spoken cues on');
 });
+onCockpit(drawTrack);
 new ResizeObserver(drawTrack).observe($('trackBox'));
 $('change').addEventListener('click', changeRace);
 for (const button of document.querySelectorAll('nav button')) {
@@ -706,7 +751,7 @@ setInterval(() => {
   if (running) render();
 }, 250);
 
-seedHistory([best, last].filter((r, i, all) => r && all.findIndex((o) => o?.date === r.date) === i).map((r) => historyEntry(r, '')));
+seedHistory([load(bestKey(2000)), load(lastKey(2000))].filter((r, i, all) => r && all.findIndex((o) => o?.date === r.date) === i).map((r) => historyEntry(r, '')));
 try {
   const stored = localStorage.getItem(COUNTDOWN_KEY);
   if (stored) $('countdown').value = stored;

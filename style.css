@@ -144,6 +144,7 @@ th { color: #9da7b3; font-weight: 400; }
   #trackBox, [data-phase="riding"] #trackBox { flex: 1; height: auto; min-height: 0; }
   #watts, [data-phase="riding"] #watts { font-size: 128px; }
   .stats b { font-size: 38px; }
+  [data-phase="setup"] .stats { display: none; } /* all zeros before a race: the settings need the room */
   .lap-box { flex: 1; min-height: 0; overflow: auto; font-size: 14px; line-height: 1.3; }
   .lap-box { order: 7; }
   .actions { order: 8; margin-top: auto; }

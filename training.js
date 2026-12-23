@@ -1,7 +1,7 @@
 // The Plan screen: shows what to ride today, starts it, and ticks it off when it is done.
-import * as plan from './plan.js?v=27';
-import { loadHistory } from './history.js?v=27';
-import { getFtp } from './ftp.js?v=27';
+import * as plan from './plan.js?v=28';
+import { loadHistory } from './history.js?v=28';
+import { getFtp } from './ftp.js?v=28';
 
 const KEY = 'velour.plan';
 const $ = (id) => document.getElementById(id);
@@ -88,6 +88,7 @@ function go() {
     if (!$('startWorkout').disabled) $('startWorkout').click();
   } else {
     document.querySelector('[data-page=racePage]').click();
+    $('distance').value = 2000;
     $('opponent').value = session.opponent;
     if (session.pct) $('rivalPct').value = session.pct;
     $('opponent').dispatchEvent(new Event('change'));

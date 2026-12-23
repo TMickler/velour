@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as sim from '../sim.js';
-import { draftFactor, createField, advanceField, position, results, ordinal, BIKE_M } from '../field.js';
+import { draftFactor, createField, rollUp, advanceField, position, results, ordinal, BIKE_M } from '../field.js';
 
 const settings = sim.DEFAULT_SETTINGS;
 
@@ -24,6 +24,29 @@ test('drafting saves most close up and fades with distance', () => {
   assert.ok(draftFactor(30) > 0.98);
   assert.equal(draftFactor(-1), 1, 'side by side');
   assert.ok(draftFactor(0.5, 3) < draftFactor(0.5, 1));
+});
+
+test('a rolling start brings the bunch to the line together and at speed', () => {
+  const field = createField({ watts: 185, settings, seed: 2, raceM: 5000 });
+  rollUp(field, field.easyS);
+  assert.ok(Math.max(...field.riders.map((r) => r.pos)) <= -250);
+  assert.equal(field.you.ride.v, 0);
+  rollUp(field, 0);
+  const front = Math.max(...field.riders.map((r) => r.pos));
+  assert.ok(Math.abs(front) < 0.01, `front at ${front}`);
+  assert.ok(field.you.ride.v > 6);
+  assert.ok(field.riders.every((r) => r.pos > -12));
+  advanceField(field, 900, () => 185);
+  assert.ok(field.you.ride.finished);
+  assert.equal(field.you.ride.splits.length, 20);
+});
+
+test('the shelter takes a moment to build', () => {
+  const field = createField({ watts: 185, settings, seed: 2 });
+  advanceField(field, 0.2, () => 170);
+  const early = field.you.draft;
+  advanceField(field, 5, () => 170);
+  assert.ok(early > 0.9 && field.you.draft < 0.8, `${early} then ${field.you.draft}`);
 });
 
 test('the same seed gives the same race', () => {

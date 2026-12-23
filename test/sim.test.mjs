@@ -65,3 +65,13 @@ test('computer riders finish, and pace differently', () => {
   assert.ok(ride('strong').splits[0] > ride('steady').splits[0]);
   assert.ok(sim.computerRide(300, 'steady', sim.DEFAULT_SETTINGS).time < ride('steady').time);
 });
+
+test('every distance finishes with the right laps and can be saved and reloaded', () => {
+  for (const metres of sim.DISTANCES) {
+    const record = sim.computerRide(200, 'steady', sim.DEFAULT_SETTINGS, metres);
+    assert.equal(record.splits.length, metres / 250);
+    assert.equal(sim.recordDistance(sim.parseRecord(JSON.stringify(record))), metres);
+  }
+  assert.equal(sim.parseRecord(JSON.stringify({ ...sim.computerRide(200, 'steady', sim.DEFAULT_SETTINGS), splits: [1, 2, 3] })), null);
+  assert.deepEqual([500, 1000, 10000].map(sim.distanceName), ['500 m', '1 km', '10 km']);
+});

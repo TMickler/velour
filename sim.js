@@ -1,8 +1,9 @@
 // Pure simulation: no DOM, no Bluetooth, so it can be tested in Node.
 
 export const LAP_M = 250;
-export const RACE_M = 2000;
-export const LAPS = RACE_M / LAP_M;
+export const RACE_M = 2000; // unless another distance is chosen
+export const DISTANCES = [500, 1000, 2000, 3000, 4000, 5000, 10000];
+export const distanceName = (m) => (m < 1000 ? `${m} m` : `${m / 1000} km`);
 
 const G = 9.81;
 const AIR_DENSITY = 1.2; // kg/m^3, a warm indoor track
@@ -35,9 +36,22 @@ export function nextSpeed(v, watts, settings, dt, draft = 1) {
   return Math.sqrt((2 * Math.max(0, energy)) / mass);
 }
 
-export function createRide(settings) {
+// Speed held on `watts` alone, m/s.
+export function steadySpeed(watts, settings) {
+  let low = 0;
+  let high = 30;
+  for (let i = 0; i < 40; i += 1) {
+    const v = (low + high) / 2;
+    if ((resistance(v, settings) * v) / EFFICIENCY < watts) low = v;
+    else high = v;
+  }
+  return low;
+}
+
+export function createRide(settings, raceM = RACE_M) {
   return {
     settings: { ...settings },
+    raceM,
     t: 0, // seconds simulated
     d: 0, // metres covered
     v: 0, // m/s
@@ -54,6 +68,7 @@ export { STEP_S };
 // `draftAt(t)` the share of air drag the rider feels (1 unless on someone's wheel).
 // `driveAt(watts)` can move the bike with a little more or less than was pedalled; what was pedalled is recorded.
 export function advance(ride, toT, powerAt, draftAt = () => 1, driveAt = (watts) => watts) {
+  const { raceM } = ride;
   while (!ride.finished && ride.t + STEP_S <= toT + 1e-9) {
     const watts = powerAt(ride.t);
     const v = nextSpeed(ride.v, driveAt(watts), ride.settings, STEP_S, draftAt(ride.t));
@@ -62,19 +77,19 @@ export function advance(ride, toT, powerAt, draftAt = () => 1, driveAt = (watts)
 
     // Interpolate the moment each lap line is crossed.
     let line = (ride.splits.length + 1) * LAP_M;
-    while (line <= Math.min(d, RACE_M)) {
+    while (line <= Math.min(d, raceM)) {
       ride.splits.push(ride.t + (STEP_S * (line - ride.d)) / (d - ride.d));
       line += LAP_M;
     }
 
     ride.v = v;
-    if (ride.splits.length === LAPS) {
+    if (ride.splits.length === raceM / LAP_M) {
       const end = ride.splits.at(-1);
       ride.joules += watts * (end - ride.t);
       ride.t = end;
-      ride.d = RACE_M;
+      ride.d = raceM;
       ride.finished = true;
-      ride.trace.push([end, RACE_M, watts]);
+      ride.trace.push([end, raceM, watts]);
     } else {
       ride.joules += watts * STEP_S;
       ride.t = t;
@@ -94,9 +109,9 @@ export const STYLES = {
 };
 
 // A computer rider's whole race, in the same shape as a saved ride so it can be raced like a ghost.
-export function computerRide(watts, style, settings) {
-  const ride = createRide(settings);
-  advance(ride, 3600, () => watts * STYLES[style](ride.d / RACE_M));
+export function computerRide(watts, style, settings, raceM = RACE_M) {
+  const ride = createRide(settings, raceM);
+  advance(ride, 3600, () => watts * STYLES[style](ride.d / raceM));
   return toRecord(ride, new Date(0).toISOString());
 }
 
@@ -132,6 +147,8 @@ export function toRecord(ride, date) {
   };
 }
 
+export const recordDistance = (record) => record.splits.length * LAP_M;
+
 // Returns the record if it is a complete, usable ride, otherwise null.
 export function parseRecord(text) {
   try {
@@ -145,7 +162,7 @@ export function parseRecord(text) {
       r.time > 0 &&
       Number.isFinite(r.avgWatts) &&
       numbers(r.splits) &&
-      r.splits.length === LAPS &&
+      DISTANCES.includes(recordDistance(r)) &&
       Array.isArray(r.trace) &&
       r.trace.length > 1 &&
       r.trace.every((p) => numbers(p) && p.length === 3);

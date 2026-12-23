@@ -6,7 +6,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const root = path.join(__dirname, '..');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json' };
 
 (async () => {
   const server = http.createServer((req, res) => {
@@ -46,6 +46,8 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
         assert.ok(overflow.every((extra) => extra <= 1), `${phase} scrolls at ${width}x${height}: ${overflow}`);
         if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${phase}-${width}.png` });
       };
+      await page.selectOption('#opponent', 'field'); // the tallest set of options
+      await check('setup-field', '#start');
       await page.selectOption('#opponent', 'steady');
       await check('setup', '#start');
       await page.click('#start');

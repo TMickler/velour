@@ -1,6 +1,6 @@
 // The history charts and list on the Rides screen.
-import { loadHistory, toHistoryCsv } from './history.js?v=27';
-import { formatTime } from './sim.js?v=27';
+import { loadHistory, toHistoryCsv } from './history.js?v=28';
+import { formatTime, distanceName } from './sim.js?v=28';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -67,7 +67,12 @@ function describe(e) {
 function render() {
   const list = loadHistory();
   const points = (type, key) => list.filter((e) => e.type === type).map((e) => ({ date: e.date, value: e[key] }));
-  lineChart($('raceChart'), points('race', 'seconds'), (v) => formatTime(v));
+  // Times only compare over one distance, and not with bunch races: chart whichever you rode last alone.
+  const metres = (e) => e.metres ?? 2000; // before other distances were added
+  const alone = list.filter((e) => e.type === 'race' && !/scratch/.test(e.name ?? ''));
+  const latest = alone.length ? metres(alone.at(-1)) : 2000;
+  $('raceChartTitle').textContent = `${distanceName(latest)} times (lower is faster)`;
+  lineChart($('raceChart'), alone.filter((e) => metres(e) === latest).map((e) => ({ date: e.date, value: e.seconds })), (v) => formatTime(v));
   lineChart($('ftpChart'), points('ftp', 'ftp'), (v) => `${Math.round(v)} W`);
   $('historyList').replaceChildren(
     ...list.slice(-30).reverse().map((e) => {
