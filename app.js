@@ -1,5 +1,5 @@
-import { parsePowerMeasurement, parseCrank, createCrankMeter, parseBikeCadence, toHex, rollingAverage } from './power.js?v=22';
-import * as trainer from './control.js?v=22';
+import { parsePowerMeasurement, parseCrank, createCrankMeter, parseBikeCadence, toHex, rollingAverage } from './power.js?v=23';
+import * as trainer from './control.js?v=23';
 
 const CYCLING_POWER = 0x1818;
 const POWER_MEASUREMENT = 0x2a63;
@@ -210,6 +210,11 @@ $('disconnect').addEventListener('click', async () => {
 });
 document.addEventListener('visibilitychange', () => {
   if (wanted) keepScreenOn(); // the browser drops the lock when the tab is hidden
+});
+// The app is being closed, not just switched away from: let go of the trainer cleanly,
+// so nothing is left holding the Bluetooth link when the app is opened again.
+addEventListener('pagehide', (event) => {
+  if (!event.persisted && (wanted || device?.gatt.connected)) stop();
 });
 setInterval(render, 500);
 

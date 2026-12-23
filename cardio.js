@@ -1,8 +1,8 @@
 // The cardio screen: a Bluetooth heart-rate sensor, a target zone and a timer for time spent in it.
-import { parseHeartRate, zoneRange, zoneOf, createSession, trackSession, ZONES } from './heart.js?v=22';
-import * as trainer from './control.js?v=22';
-import { say } from './speech.js?v=22';
-import { addEntry } from './history.js?v=22';
+import { parseHeartRate, zoneRange, zoneOf, createSession, trackSession, ZONES } from './heart.js?v=23';
+import * as trainer from './control.js?v=23';
+import { say } from './speech.js?v=23';
+import { addEntry } from './history.js?v=23';
 
 const HEART_RATE = 'heart_rate';
 const KEY = 'velour.cardio';
@@ -180,6 +180,11 @@ for (const id of ['maxHr', 'zone', 'minutes']) {
   });
 }
 $('connectHeart').addEventListener('click', connect);
+addEventListener('pagehide', (event) => {
+  if (event.persisted || !device) return;
+  device.removeEventListener('gattserverdisconnected', onLost);
+  if (device.gatt.connected) device.gatt.disconnect();
+});
 $('startCardio').addEventListener('click', start);
 $('endCardio').addEventListener('click', () => finish(false));
 setInterval(show, 1000);

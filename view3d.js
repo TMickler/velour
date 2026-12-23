@@ -1,7 +1,7 @@
 // Rider's-eye view of the 250 m track, drawn in perspective on a 2D canvas.
-import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=22';
-import * as mark from './markings.js?v=22';
-import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=22';
+import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=23';
+import * as mark from './markings.js?v=23';
+import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=23';
 
 const INNER = -0.5; // metres right of the rider's line: the inner edge of the track
 const OUTER = INNER + mark.TRACK_WIDTH; // the top of the banking

@@ -1,9 +1,9 @@
 // The intervals screen: choose a workout, then follow it while the trainer holds the target.
-import * as trainer from './control.js?v=22';
-import * as plan from './workouts.js?v=22';
-import { getFtp, setFtp, validFtp } from './ftp.js?v=22';
-import { say } from './speech.js?v=22';
-import { addEntry } from './history.js?v=22';
+import * as trainer from './control.js?v=23';
+import * as plan from './workouts.js?v=23';
+import { getFtp, setFtp, validFtp } from './ftp.js?v=23';
+import { say } from './speech.js?v=23';
+import { addEntry } from './history.js?v=23';
 
 const STALE_MS = 3000;
 
@@ -262,3 +262,9 @@ $('endWorkout').addEventListener('click', () => {
   else finish('Workout stopped.');
 });
 renderChoice();
+// Closing the app: give the sound device back.
+addEventListener('pagehide', (event) => {
+  if (event.persisted || !audio) return;
+  audio.close().catch(() => {});
+  audio = null;
+});

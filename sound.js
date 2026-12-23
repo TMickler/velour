@@ -140,6 +140,14 @@ export function cheer() {
   nodes.wind.volume.gain.setTargetAtTime(0, now, 1);
 }
 
+// Closing the app: give the sound device back.
+globalThis.addEventListener?.('pagehide', (event) => {
+  if (event.persisted || !audio) return;
+  audio.close().catch(() => {});
+  audio = null;
+  nodes = null;
+});
+
 export function stop(fade = 1.5) {
   if (!nodes) return;
   nodes.master.gain.cancelScheduledValues(audio.currentTime);

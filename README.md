@@ -48,3 +48,4 @@ flat track; during intervals it holds each target, and releases it when you paus
     node test/backup.test.cjs
     node test/plan.test.cjs
     node test/update.test.cjs
+    node test/stall.test.cjs
