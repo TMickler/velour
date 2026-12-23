@@ -9,7 +9,8 @@ Interval workouts set the trainer's resistance through FTMS. A ramp test estimat
 ## Also
 
 Rider's-eye or overhead track view, spoken splits and cues (switch in **Settings**), history charts
-under **Rides**, and an installable app (opening it needs a connection): in Chrome, menu → **Add to Home screen** → **Install**.
+under **Rides**, and a home-screen shortcut: in Chrome, menu → **Add to Home screen**. It opens in a Chrome tab on purpose
+(`"display": "browser"`), because the installed app hung on its splash screen when reopened on an Android tablet.
 
 ## Cardio
 
