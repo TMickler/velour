@@ -18,7 +18,7 @@ function polygon(g, points, colour) {
 
 const CLOUDS = Array.from({ length: 11 }, (_, i) => ({
   azimuth: (i / 11) * 2 * Math.PI + noise(i) * 0.4,
-  height: 0.08 + noise(i + 20) * 0.26, // fraction of the view above the horizon
+  height: 0.2 + noise(i + 20) * 0.22, // fraction of the view above the horizon
   size: 0.6 + noise(i + 40) * 0.8,
 }));
 
@@ -50,6 +50,53 @@ function drawBlimp(g, x, y, length) {
   g.fillText('VELOUR', x + length * 0.03, y);
 }
 
+// The skyline as a fraction of the view above the horizon, for any compass bearing.
+const turnFrom = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+const peak = (a, at, halfWidth, tall, shape) => tall * Math.exp(-((Math.abs(turnFrom(a, at)) / halfWidth) ** shape));
+const SUGARLOAF = -0.25; // ahead as you ride the home straight
+const CORCOVADO = -2.3;
+const farRidge = (a) => 0.17 + 0.035 * Math.sin(3 * a + 1) + 0.022 * Math.sin(7 * a) + 0.01 * Math.sin(17 * a + 2);
+const nearRidge = (a) =>
+  Math.max(
+    0.1 + 0.025 * Math.sin(5 * a + 4) + 0.012 * Math.sin(13 * a),
+    peak(a, CORCOVADO, 0.3, 0.34, 1.5),
+    peak(a, CORCOVADO + 0.5, 0.3, 0.2, 2),
+    peak(a, 1.9, 0.4, 0.22, 2),
+  );
+const sugarloaf = (a) => Math.max(peak(a, SUGARLOAF, 0.15, 0.31, 4), peak(a, SUGARLOAF - 0.3, 0.17, 0.17, 2.5));
+
+// Rio-style hills all the way round, with the granite dome and the statue on the summit.
+function drawMountains(g, width, height, horizon, heading, focal) {
+  const xAt = (bearing) => width / 2 + focal * Math.tan(turnFrom(bearing, heading)) * 0.8;
+  const range = (shape, colour) => {
+    g.fillStyle = colour;
+    g.beginPath();
+    g.moveTo(-width * 0.4, horizon + 2);
+    for (let x = -width * 0.4; x <= width * 1.4; x += 5) {
+      const bearing = heading + Math.atan((x - width / 2) / (focal * 0.8));
+      g.lineTo(x, horizon - height * Math.max(0, shape(bearing)));
+    }
+    g.lineTo(width * 1.4, horizon + 2);
+    g.fill();
+  };
+  range(farRidge, '#7f9fc4');
+  range(sugarloaf, '#75716f');
+  range(nearRidge, '#3f6b52');
+
+  if (Math.abs(turnFrom(CORCOVADO, heading)) < 1.15) {
+    const x = xAt(CORCOVADO);
+    const top = horizon - height * nearRidge(CORCOVADO);
+    const u = height * 0.012;
+    g.fillStyle = '#f4f1ea';
+    g.fillRect(x - u * 0.45, top - u * 4, u * 0.9, u * 4.2); // body
+    g.fillRect(x - u * 0.8, top - u * 0.4, u * 1.6, u * 1.4); // plinth, sunk into the summit
+    g.fillRect(x - u * 1.9, top - u * 3.3, u * 3.8, u * 0.6); // outstretched arms
+    g.beginPath();
+    g.arc(x, top - u * 4.4, u * 0.55, 0, 2 * Math.PI);
+    g.fill();
+  }
+}
+
 // Clouds keep their compass bearing, so they swing past as you go round a bend.
 export function drawSky(g, width, height, horizon, heading, focal) {
   const sky = g.createLinearGradient(0, horizon - height * 0.6, 0, horizon);
@@ -71,6 +118,7 @@ export function drawSky(g, width, height, horizon, heading, focal) {
     }
     g.fill();
   }
+  drawMountains(g, width, height, horizon, heading, focal);
   // The blimp hangs off the back straight, so it comes into view once a lap.
   const off = Math.atan2(Math.sin(Math.PI - heading), Math.cos(Math.PI - heading));
   if (Math.abs(off) < 1.15) {
@@ -82,19 +130,19 @@ const SHIRTS = ['#e4572e', '#f3a712', '#3b8ea5', '#f1f1f1', '#7b4ea3', '#3f9b5c'
 
 // One stretch of bleachers. `rail(s, out, up)` gives a point beyond the top of the fence.
 export function drawStand(g, project, rail, from, to, crowd) {
-  const rows = 4;
+  const rows = 2; // low stands leave room for the sky
   const face = (out, low, high, colour) =>
     polygon(g, [rail(from, out, low), rail(to, out, low), rail(to, out, high), rail(from, out, high)].map(project), colour);
-  face(1.2 + rows * 1.1, -1, rows * 0.7 + 2.6, '#566274'); // back wall
-  face(1.2 + rows * 1.1, rows * 0.7 + 2.6, rows * 0.7 + 3, '#e8ecf2');
+  face(1.2 + rows * 1.1, -1, rows * 0.7 + 0.7, '#566274'); // back wall
+  face(1.2 + rows * 1.1, rows * 0.7 + 0.7, rows * 0.7 + 0.95, '#e8ecf2');
   for (let row = rows - 1; row >= 0; row -= 1) {
     const out = 1.2 + row * 1.1;
     const up = row * 0.7;
     face(out, up - 0.7, up, row % 2 ? '#7d8796' : '#8b95a4');
     if (!crowd) continue;
-    for (let s = Math.ceil(from / 0.9) * 0.9; s < to; s += 0.9) {
-      const key = Math.round(s / 0.9) * 7 + row;
-      if (noise(key) < 0.25) continue; // an empty seat
+    for (let s = Math.ceil(from / 1.3) * 1.3; s < to; s += 1.3) {
+      const key = Math.round(s / 1.3) * 7 + row;
+      if (noise(key) < 0.6) continue; // an empty seat
       const hip = project(rail(s, out + 0.3, up));
       if (!hip) continue;
       const m = hip.scale;

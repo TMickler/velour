@@ -7,13 +7,14 @@
   <title>Velour</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body data-phase="setup">
   <header>
     <nav>
       <button data-page="racePage" aria-current="page">Race</button>
       <button data-page="intervalsPage">Intervals</button>
+      <button data-page="cardioPage">Cardio</button>
       <button data-page="ridesPage">Rides</button>
       <button data-page="settingsPage">Settings</button>
     </nav>
@@ -25,7 +26,7 @@
   <main id="racePage" class="page">
     <section class="col track-col">
       <div id="clock">0:00.00</div>
-      <div id="trackBox"><div class="cadence"><b class="rpm">--</b> rpm</div><button id="view" class="secondary">Track view</button><canvas id="track" role="img" aria-label="Velodrome with your position and your rival's"></canvas></div>
+      <div id="trackBox"><div class="overlay"><div><b class="rpm">--</b> rpm</div><div class="heart"><b class="bpm">--</b> bpm</div></div><div id="countdownBig" aria-hidden="true" hidden></div><button id="view" class="secondary">Track view</button><canvas id="track" role="img" aria-label="Velodrome with your position and your rival's"></canvas></div>
       <p id="message" role="status">Connect the trainer to start.</p>
     </section>
     <section class="col numbers-col">
@@ -84,6 +85,7 @@
         <div><b id="target"></b>target W</div>
         <div><b id="actual"></b>your W</div>
         <div><b class="rpm">--</b>cadence rpm</div>
+        <div class="heart"><b class="bpm">--</b>heart bpm</div>
       </div>
       <p id="nextStep"></p>
       <p id="workoutNote" role="status"></p>
@@ -97,6 +99,47 @@
       </div>
     </div>
     <div id="profile" aria-hidden="true"></div>
+  </main>
+
+  <main id="cardioPage" class="page narrow" hidden>
+    <div id="cardioSetup">
+      <h2>Cardio</h2>
+      <button id="connectHeart" class="secondary">Connect heart rate</button>
+      <p id="heartStatus" role="status">Needs a chest strap or a watch that broadcasts heart rate.</p>
+      <p class="now"><b class="bpm">--</b> bpm <span id="heartZone"></span></p>
+      <label>Your maximum heart rate <input type="number" id="maxHr" value="180" min="120" max="220" step="1" inputmode="numeric"></label>
+      <label>Target zone
+        <select id="zone">
+          <option value="1">1 · Very easy</option>
+          <option value="2" selected>2 · Endurance</option>
+          <option value="3">3 · Aerobic</option>
+          <option value="4">4 · Hard</option>
+          <option value="5">5 · Maximum</option>
+        </select>
+      </label>
+      <label>Time in zone
+        <select id="minutes">
+          <option value="10">10 minutes</option>
+          <option value="20" selected>20 minutes</option>
+          <option value="30">30 minutes</option>
+          <option value="45">45 minutes</option>
+          <option value="60">60 minutes</option>
+        </select>
+      </label>
+      <p id="zoneInfo"></p>
+      <button id="startCardio" disabled>Start</button>
+      <p id="cardioDone" role="status"></p>
+      <p class="small">Zones are a general guide, not medical advice. If you do not know your maximum, 220 minus your age is a rough start.</p>
+    </div>
+    <div id="cardioLive" hidden>
+      <p id="cardioTarget"></p>
+      <p class="now huge"><b class="bpm">--</b> bpm</p>
+      <p id="cardioCue" role="status"></p>
+      <p class="left"><b id="cardioLeft"></b> left in zone</p>
+      <progress id="cardioBar" max="1" value="0"></progress>
+      <p>Total time <b id="cardioTotal"></b></p>
+      <button id="endCardio" class="secondary">End session</button>
+    </div>
   </main>
 
   <main id="ridesPage" class="page narrow" hidden>
@@ -124,6 +167,14 @@
     <label>Rider weight (kg) <input type="number" id="riderKg" min="30" max="200" step="0.5" inputmode="decimal"></label>
     <label>Bike weight (kg) <input type="number" id="bikeKg" min="5" max="25" step="0.1" inputmode="decimal"></label>
     <label>Drag area CdA (m²) <input type="number" id="cda" min="0.15" max="0.5" step="0.005" inputmode="decimal"></label>
+    <label>Countdown before a race
+      <select id="countdown">
+        <option value="5">5 seconds</option>
+        <option value="10" selected>10 seconds</option>
+        <option value="20">20 seconds</option>
+        <option value="30">30 seconds</option>
+      </select>
+    </label>
     <label>Spoken splits and cues <input type="checkbox" id="speech"></label>
     <details>
       <summary>Diagnostics</summary>
@@ -132,10 +183,11 @@
     </details>
   </main>
 
-  <script type="module" src="ride.js?v=15"></script>
-  <script type="module" src="app.js?v=15"></script>
-  <script type="module" src="intervals.js?v=15"></script>
-  <script type="module" src="progress.js?v=15"></script>
+  <script type="module" src="ride.js?v=16"></script>
+  <script type="module" src="app.js?v=16"></script>
+  <script type="module" src="intervals.js?v=16"></script>
+  <script type="module" src="progress.js?v=16"></script>
+  <script type="module" src="cardio.js?v=16"></script>
   <script>
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   </script>

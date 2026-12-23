@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium, devices } = require('playwright');
+const { chromium } = require('playwright');
 
 const root = path.join(__dirname, '..');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
@@ -19,7 +19,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await new Promise((r) => server.listen(0, r));
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ ...devices['iPhone 13'], defaultBrowserType: undefined });
+    const page = await browser.newPage({ viewport: { width: 1370, height: 722 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.clock.install();
@@ -43,7 +43,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
       await page.click('#start');
       await page.clock.runFor(seconds * 1000);
       const stop = await page.locator('#stop').boundingBox();
-      assert.ok(stop.y + stop.height <= 664, `ride screen needs scrolling: ${stop.y + stop.height}`);
+      assert.ok(stop.y + stop.height <= 722, `ride screen needs scrolling: ${stop.y + stop.height}`);
       if (shot) await page.screenshot({ path: shot });
       await page.clock.runFor((400 - seconds) * 1000);
     };

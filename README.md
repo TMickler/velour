@@ -11,6 +11,11 @@ Interval workouts set the trainer's resistance through FTMS. A ramp test estimat
 Rider's-eye or overhead track view, spoken splits and cues (switch in **Settings**), history charts
 under **Rides**, and an installable app that works offline: in Chrome, menu → **Add to Home screen** → **Install**.
 
+## Cardio
+
+Connect a Bluetooth heart-rate strap (or a watch that broadcasts heart rate) on the **Cardio** screen,
+pick a zone and a time, and the timer counts the minutes you spend in that zone.
+
 ## Ride
 
 1. Open https://tmickler.github.io/velour/ in Bluefy (iPhone) or Chrome (Android). Safari has no Web Bluetooth.
@@ -34,3 +39,4 @@ flat track; during intervals it holds each target, and releases it when you paus
     node test/layout.test.cjs
     node test/workout.test.cjs
     node test/features.test.cjs
+    node test/cardio.test.cjs

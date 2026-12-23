@@ -1,11 +1,11 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=15';
-import * as trainer from './control.js?v=15';
-import { getFtp } from './ftp.js?v=15';
-import * as mark from './markings.js?v=15';
-import { drawRiderView } from './view3d.js?v=15';
-import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=15';
-import { addEntry, seedHistory } from './history.js?v=15';
+import * as sim from './sim.js?v=16';
+import * as trainer from './control.js?v=16';
+import { getFtp } from './ftp.js?v=16';
+import * as mark from './markings.js?v=16';
+import { drawRiderView } from './view3d.js?v=16';
+import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=16';
+import { addEntry, seedHistory } from './history.js?v=16';
 
 // Keyed by distance, so earlier 4 km rides are left alone.
 const BEST_KEY = 'velour.best.2000';
@@ -13,7 +13,7 @@ const LAST_KEY = 'velour.last.2000';
 const RACE_KEY = 'velour.race';
 const SETTINGS_KEY = 'velour.settings';
 const VIEW_KEY = 'velour.view';
-const COUNTDOWN_S = 5;
+const COUNTDOWN_KEY = 'velour.countdown';
 const STALE_MS = 3000;
 
 const $ = (id) => document.getElementById(id);
@@ -167,7 +167,7 @@ function start() {
   trainer.setFlat(); // races are ridden on a flat track, never on a workout's fixed target
   ride = sim.createRide(readSettings());
   chooseRival();
-  startAt = performance.now() + COUNTDOWN_S * 1000;
+  startAt = performance.now() + Number($('countdown').value) * 1000;
   setRunning(true);
   message('Get ready. Standing start.');
   $('splits').replaceChildren();
@@ -368,6 +368,8 @@ function render() {
   const t = ride?.t ?? 0;
   const d = ride?.d ?? 0;
   $('clock').textContent = countdown > 0 ? countdown : sim.formatTime(t);
+  $('countdownBig').hidden = !(countdown > 0);
+  $('countdownBig').textContent = countdown > 0 ? countdown : '';
   $('speed').textContent = ((ride?.v ?? 0) * 3.6).toFixed(1);
   $('lap').textContent = `${Math.min(sim.LAPS, Math.floor(d / sim.LAP_M) + 1)}/${sim.LAPS}`;
   $('toGo').textContent = Math.ceil(sim.RACE_M - d);
@@ -479,6 +481,19 @@ setInterval(() => {
 }, 250);
 
 seedHistory([best, last].filter((r, i, all) => r && all.findIndex((o) => o?.date === r.date) === i).map((r) => historyEntry(r, '')));
+try {
+  const stored = localStorage.getItem(COUNTDOWN_KEY);
+  if (stored) $('countdown').value = stored;
+} catch {
+  // keep the default
+}
+$('countdown').addEventListener('change', () => {
+  try {
+    localStorage.setItem(COUNTDOWN_KEY, $('countdown').value);
+  } catch {
+    // not remembered
+  }
+});
 loadSettings();
 try {
   setView(localStorage.getItem(VIEW_KEY) === 'overhead');

@@ -58,6 +58,9 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
       await page.click('#startWorkout');
       await page.clock.runFor(200000);
       await check('workout', '#endWorkout');
+      await page.click('#endWorkout');
+      await page.click('[data-page=cardioPage]');
+      assert.ok(await page.isVisible('#connectHeart'));
       assert.deepEqual(errors, []);
       await page.close();
     }
