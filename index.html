@@ -7,12 +7,13 @@
   <title>Velour</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=18">
 </head>
 <body data-phase="setup">
   <header>
     <nav>
       <button data-page="racePage" aria-current="page">Race</button>
+      <button data-page="planPage">Plan</button>
       <button data-page="intervalsPage">Intervals</button>
       <button data-page="cardioPage">Cardio</button>
       <button data-page="ridesPage">Rides</button>
@@ -26,7 +27,7 @@
   <main id="racePage" class="page">
     <section class="col track-col">
       <div id="clock">0:00.00</div>
-      <div id="trackBox"><div class="overlay"><div><b class="rpm">--</b> rpm</div><div class="heart"><b class="bpm">--</b> bpm</div></div><div id="countdownBig" aria-hidden="true" hidden></div><button id="view" class="secondary">Track view</button><canvas id="track" role="img" aria-label="Velodrome with your position and your rival's"></canvas></div>
+      <div id="trackBox"><div class="overlay"><div><b class="rpm">--</b> rpm</div><div class="heart"><b class="bpm">--</b> bpm</div><div id="draftChip" hidden><b id="draft">0%</b> draft</div></div><div id="countdownBig" aria-hidden="true" hidden></div><button id="view" class="secondary">Track view</button><canvas id="track" role="img" aria-label="Velodrome with your position and your rival's"></canvas></div>
       <p id="message" role="status">Connect the trainer to start.</p>
     </section>
     <section class="col numbers-col">
@@ -47,12 +48,13 @@
             <option value="steady">Computer: steady</option>
             <option value="fast">Computer: fast start</option>
             <option value="strong">Computer: strong finish</option>
+            <option value="field">Field: scratch race, 6 riders</option>
           </select>
         </label>
         <div id="rivalOptions" hidden>
-          <label>Computer effort (% of FTP) <input type="number" id="rivalPct" value="100" min="60" max="160" step="5" inputmode="numeric"></label>
+          <label><span id="rivalPctLabel">Computer effort (% of FTP)</span> <input type="number" id="rivalPct" value="100" min="60" max="160" step="5" inputmode="numeric"></label>
           <label>Its power <b id="rivalPower"></b></label>
-          <label>Its finish time <b id="rivalTime"></b></label>
+          <label id="rivalTimeRow">Its finish time <b id="rivalTime"></b></label>
         </div>
       </div>
       <div class="lap-box">
@@ -67,6 +69,28 @@
         <button id="change" class="secondary">Change race</button>
       </div>
     </section>
+  </main>
+
+  <main id="planPage" class="page narrow" hidden>
+    <h2 id="planTitle"></h2>
+    <p id="planWeek"></p>
+    <div id="today" class="card">
+      <p class="small" id="todayLabel">Today</p>
+      <h3 id="todayName"></h3>
+      <p id="todayWhy"></p>
+      <button id="todayGo">Start</button>
+      <div class="row">
+        <button class="secondary" id="todayDone">Mark done</button>
+        <button class="secondary" id="todaySkip">Skip</button>
+      </div>
+      <p id="todayNote" role="status"></p>
+    </div>
+    <div id="planFinished" class="card" hidden>
+      <h3>Plan complete</h3>
+      <p id="planSummary"></p>
+    </div>
+    <ol id="planList"></ol>
+    <button class="secondary" id="planRestart">Start the plan again</button>
   </main>
 
   <main id="intervalsPage" class="page" hidden>
@@ -175,6 +199,7 @@
         <option value="30">30 seconds</option>
       </select>
     </label>
+    <label>Race sounds (crowd, bell, start beeps) <input type="checkbox" id="sound"></label>
     <label>Spoken splits and cues <input type="checkbox" id="speech"></label>
     <h2>Backup</h2>
     <p>Rides, history, FTP and settings, all in one file. Keep a copy somewhere off this tablet, such as Google Drive.</p>
@@ -190,12 +215,13 @@
     </details>
   </main>
 
-  <script type="module" src="ride.js?v=17"></script>
-  <script type="module" src="app.js?v=17"></script>
-  <script type="module" src="intervals.js?v=17"></script>
-  <script type="module" src="progress.js?v=17"></script>
-  <script type="module" src="cardio.js?v=17"></script>
-  <script type="module" src="backup.js?v=17"></script>
+  <script type="module" src="ride.js?v=18"></script>
+  <script type="module" src="app.js?v=18"></script>
+  <script type="module" src="intervals.js?v=18"></script>
+  <script type="module" src="progress.js?v=18"></script>
+  <script type="module" src="cardio.js?v=18"></script>
+  <script type="module" src="backup.js?v=18"></script>
+  <script type="module" src="training.js?v=18"></script>
   <script>
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   </script>

@@ -97,6 +97,23 @@ function drawMountains(g, width, height, horizon, heading, focal) {
   }
 }
 
+// Where the sun hangs, in radians: compass bearing in track coordinates, and height above the horizon.
+export const SUN = { bearing: 0.7, elevation: 0.6 };
+
+function drawSun(g, width, height, horizon, heading, focal) {
+  const off = turnFrom(SUN.bearing, heading);
+  if (Math.abs(off) > 1.3) return;
+  const x = width / 2 + focal * Math.tan(off) * 0.8;
+  const y = horizon - height * 0.5;
+  const glow = g.createRadialGradient(x, y, 0, x, y, height * 0.35);
+  glow.addColorStop(0, 'rgba(255, 250, 225, 0.95)');
+  glow.addColorStop(0.08, 'rgba(255, 246, 210, 0.8)');
+  glow.addColorStop(0.3, 'rgba(255, 240, 200, 0.18)');
+  glow.addColorStop(1, 'rgba(255, 240, 200, 0)');
+  g.fillStyle = glow;
+  g.fillRect(x - height * 0.35, y - height * 0.35, height * 0.7, height * 0.7);
+}
+
 // Clouds keep their compass bearing, so they swing past as you go round a bend.
 export function drawSky(g, width, height, horizon, heading, focal) {
   const sky = g.createLinearGradient(0, horizon - height * 0.6, 0, horizon);
@@ -104,6 +121,7 @@ export function drawSky(g, width, height, horizon, heading, focal) {
   sky.addColorStop(1, '#bfe0f7');
   g.fillStyle = sky;
   g.fillRect(-width, -height, width * 3, horizon + height);
+  drawSun(g, width, height, horizon, heading, focal);
   g.fillStyle = 'rgba(255, 255, 255, 0.9)';
   for (const cloud of CLOUDS) {
     const off = Math.atan2(Math.sin(cloud.azimuth - heading), Math.cos(cloud.azimuth - heading));

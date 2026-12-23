@@ -14,9 +14,23 @@ const TRACE_EVERY_S = 0.25;
 export const DEFAULT_SETTINGS = { riderKg: 75, bikeKg: 8, cda: 0.23 };
 
 // One physics step. Working in kinetic energy avoids dividing by zero speed at the start.
-export function nextSpeed(v, watts, settings, dt) {
+// Force holding a rider back at speed v. `draft` scales the air drag: 1 alone, less on a wheel.
+export function resistance(v, settings, draft = 1) {
   const mass = settings.riderKg + settings.bikeKg;
-  const drag = v > 0 ? 0.5 * AIR_DENSITY * settings.cda * v * v + CRR * mass * G : 0;
+  return 0.5 * AIR_DENSITY * settings.cda * draft * v * v + CRR * mass * G;
+}
+
+// Watts at the pedals to go from v to `target` m/s over `seconds`, at that draft.
+export function powerFor(v, target, seconds, settings, draft = 1) {
+  const mass = settings.riderKg + settings.bikeKg;
+  const speed = Math.max(v, 1);
+  return ((0.5 * mass * (target * target - v * v)) / seconds + resistance(speed, settings, draft) * speed) / EFFICIENCY;
+}
+
+// One physics step. Working in kinetic energy avoids dividing by zero speed at the start.
+export function nextSpeed(v, watts, settings, dt, draft = 1) {
+  const mass = settings.riderKg + settings.bikeKg;
+  const drag = v > 0 ? resistance(v, settings, draft) : 0;
   const energy = 0.5 * mass * v * v + (Math.max(0, watts) * EFFICIENCY - drag * v) * dt;
   return Math.sqrt((2 * Math.max(0, energy)) / mass);
 }
@@ -34,11 +48,14 @@ export function createRide(settings) {
   };
 }
 
-// Advance the ride to time `toT`. `powerAt(t)` gives the watts at ride time t.
-export function advance(ride, toT, powerAt) {
+export { STEP_S };
+
+// Advance the ride to time `toT`. `powerAt(t)` gives the watts at ride time t,
+// `draftAt(t)` the share of air drag the rider feels (1 unless on someone's wheel).
+export function advance(ride, toT, powerAt, draftAt = () => 1) {
   while (!ride.finished && ride.t + STEP_S <= toT + 1e-9) {
     const watts = powerAt(ride.t);
-    const v = nextSpeed(ride.v, watts, ride.settings, STEP_S);
+    const v = nextSpeed(ride.v, watts, ride.settings, STEP_S, draftAt(ride.t));
     const d = ride.d + ((ride.v + v) / 2) * STEP_S;
     const t = ride.t + STEP_S;
 

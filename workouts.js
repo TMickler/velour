@@ -18,6 +18,10 @@ export const WORKOUTS = [
   workout('tabata', 'Tabata 20 / 10', 300, repeat(8, [20, 150], [10, 40]), 240),
   workout('minutes', '1-minute repeats', 240, repeat(5, [60, 115], [90, 50]), 180),
   workout('2km', '2 km sharpener', 240, repeat(3, [120, 105], [120, 50]), 180),
+  workout('sweetspot', 'Sweet spot 2 × 10 min', 600, repeat(2, [600, 90], [300, 55]), 300),
+  workout('endurance30', 'Endurance 30 min', 300, [step('Steady', 1200, 65)], 300),
+  workout('endurance45', 'Endurance 45 min', 300, [step('Steady', 2100, 65)], 300),
+  workout('easy30', 'Easy spin 30 min', 300, [step('Easy', 1200, 50)], 300),
 ];
 
 // Ramp test: an easy warm-up, then one-minute steps in fixed watts until the rider cannot hold one.

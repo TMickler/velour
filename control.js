@@ -21,13 +21,14 @@ export function powerCommand(watts) {
 }
 
 // A flat timber track: no wind, no gradient, Crr 0.0022, wind coefficient 0.14 kg/m.
-export function flatCommand() {
+// On a wheel, `draft` (the share of air drag still felt) makes the pedals lighter.
+export function flatCommand(draft = 1) {
   const view = new DataView(new ArrayBuffer(7));
   view.setUint8(0, SET_SIMULATION);
   view.setInt16(1, 0, true); // wind, 0.001 m/s
   view.setInt16(3, 0, true); // grade, 0.01 %
   view.setUint8(5, 22); // Crr, 0.0001
-  view.setUint8(6, 14); // wind coefficient, 0.01 kg/m
+  view.setUint8(6, Math.round(14 * draft)); // wind coefficient, 0.01 kg/m
   return new Uint8Array(view.buffer);
 }
 
@@ -106,6 +107,7 @@ function want(command) {
 
 export const setPower = (watts) => want(powerCommand(watts));
 export const setFlat = () => want(flatCommand());
+export const setDraft = (draft) => want(flatCommand(draft));
 
 export async function attach(service, log) {
   report = log;

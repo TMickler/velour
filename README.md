@@ -46,3 +46,4 @@ flat track; during intervals it holds each target, and releases it when you paus
     node test/features.test.cjs
     node test/cardio.test.cjs
     node test/backup.test.cjs
+    node test/plan.test.cjs

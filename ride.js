@@ -1,11 +1,13 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=17';
-import * as trainer from './control.js?v=17';
-import { getFtp } from './ftp.js?v=17';
-import * as mark from './markings.js?v=17';
-import { drawRiderView } from './view3d.js?v=17';
-import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=17';
-import { addEntry, seedHistory } from './history.js?v=17';
+import * as sim from './sim.js?v=18';
+import * as trainer from './control.js?v=18';
+import { getFtp } from './ftp.js?v=18';
+import * as mark from './markings.js?v=18';
+import { drawRiderView } from './view3d.js?v=18';
+import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=18';
+import { addEntry, seedHistory } from './history.js?v=18';
+import * as pack from './field.js?v=18';
+import * as sound from './sound.js?v=18';
 
 // Keyed by distance, so earlier 4 km rides are left alone.
 const BEST_KEY = 'velour.best.2000';
@@ -28,6 +30,8 @@ let last = load(LAST_KEY);
 let rival = null; // ghost or computer; fixed for the length of a ride, even if the ride beats it
 let overhead = false; // false: rider's-eye view
 let counted = null; // last countdown number spoken
+let field = null; // the scratch race, when racing a field
+let draftSentAt = 0;
 
 function load(key) {
   try {
@@ -71,6 +75,8 @@ function readSettings() {
 }
 
 const racingComputer = () => $('opponent').value !== 'ghost';
+const racingField = () => $('opponent').value === 'field';
+const FIELD_SIZE = 6;
 
 function loadRace() {
   let stored = {};
@@ -79,7 +85,7 @@ function loadRace() {
   } catch {
     // keep the defaults
   }
-  if (stored.opponent === 'ghost' || Object.hasOwn(sim.STYLES, stored.opponent)) $('opponent').value = stored.opponent;
+  if (['ghost', 'field'].includes(stored.opponent) || Object.hasOwn(sim.STYLES, stored.opponent)) $('opponent').value = stored.opponent;
   if (stored.pct) $('rivalPct').value = stored.pct;
 }
 
@@ -92,10 +98,21 @@ function chooseRival() {
     if (!(value >= Number(input.min) && value <= Number(input.max))) input.value = input.defaultValue;
     const watts = Math.round((Number(input.value) * getFtp()) / 100);
     $('rivalPower').textContent = `${watts} W`;
-    rival = sim.computerRide(watts, $('opponent').value, readSettings());
-    $('rivalTime').textContent = sim.formatTime(rival.time);
+    $('rivalPctLabel').textContent = racingField() ? 'Field strength (% of your FTP)' : 'Computer effort (% of FTP)';
+    $('rivalTimeRow').hidden = racingField();
+    if (racingField()) {
+      rival = null;
+    } else {
+      rival = sim.computerRide(watts, $('opponent').value, readSettings());
+      $('rivalTime').textContent = sim.formatTime(rival.time);
+    }
   } else {
     rival = best;
+  }
+  if (racingField()) {
+    $('gapLabel').textContent = `of ${FIELD_SIZE + 1}`;
+    $('vsLabel').textContent = 'place';
+    return;
   }
   const name = computer ? 'computer' : 'ghost';
   $('gapLabel').textContent = `s to ${name}`;
@@ -106,6 +123,7 @@ function chooseRival() {
 function changeRace() {
   save(SETTINGS_KEY, readSettings());
   ride = null;
+  field = null;
   setPhase('setup');
   $('splits').replaceChildren();
   chooseRival();
@@ -165,8 +183,16 @@ function start() {
   counted = null;
   say('Get ready');
   trainer.setFlat(); // races are ridden on a flat track, never on a workout's fixed target
-  ride = sim.createRide(readSettings());
+  sound.start();
   chooseRival();
+  if (racingField()) {
+    const watts = (Number($('rivalPct').value) * getFtp()) / 100;
+    field = pack.createField({ watts, settings: readSettings(), count: FIELD_SIZE });
+    ride = field.you.ride;
+  } else {
+    field = null;
+    ride = sim.createRide(readSettings());
+  }
   startAt = performance.now() + Number($('countdown').value) * 1000;
   setRunning(true);
   message('Get ready. Standing start.');
@@ -178,6 +204,9 @@ function abort() {
   setRunning(false);
   setPhase('setup');
   ride = null;
+  field = null;
+  trainer.setFlat();
+  sound.stop(0.3);
   say('Race stopped');
   $('splits').replaceChildren();
   message('Ride stopped. Nothing was saved.');
@@ -190,18 +219,30 @@ function tick() {
   const elapsed = (performance.now() - startAt) / 1000;
   if (elapsed < 0) {
     const count = Math.ceil(-elapsed);
-    if (count <= 3 && count !== counted) {
+    if (count <= 5 && count !== counted) {
       counted = count;
-      say(String(count));
+      sound.beep();
+      if (count <= 3) say(String(count));
     }
     return;
   }
   if (counted !== 'go') {
     counted = 'go';
+    sound.beep(true);
     say('Go');
   }
   const laps = ride.splits.length;
-  sim.advance(ride, elapsed, (t) => wattsAt(startAt + t * 1000));
+  const powerAt = (t) => wattsAt(startAt + t * 1000);
+  if (field) {
+    pack.advanceField(field, elapsed, powerAt);
+    // Feel the shelter in your legs: lighter pedals on a wheel. At most once a second.
+    if (performance.now() - draftSentAt > 1000) {
+      draftSentAt = performance.now();
+      trainer.setDraft(field.you.draft);
+    }
+  } else {
+    sim.advance(ride, elapsed, powerAt);
+  }
   if (laps === 0 && ride.t > 0) message('Go!');
   for (let i = laps; i < ride.splits.length; i += 1) addSplit(i);
   if (ride.finished) finish();
@@ -211,7 +252,10 @@ function tick() {
 function sayLap(i) {
   const total = ride.splits[i];
   let text = `Lap ${i + 1}. ${(total - (ride.splits[i - 1] ?? 0)).toFixed(1)}.`;
-  if (rival) {
+  if (i === sim.LAPS - 2) sound.bell();
+  if (field) {
+    text += ` ${pack.ordinal(pack.position(field))}.`;
+  } else if (rival) {
     const gap = total - rival.splits[i];
     text += ` ${Math.abs(gap).toFixed(1)} ${gap > 0 ? 'behind' : 'ahead'}.`;
   }
@@ -231,7 +275,7 @@ function addSplit(i) {
     i + 1,
     (total - (ride.splits[i - 1] ?? 0)).toFixed(2),
     sim.formatTime(total),
-    rival ? sim.formatGap(total - rival.splits[i]) : '',
+    field ? pack.ordinal(pack.position(field)) : rival ? sim.formatGap(total - rival.splits[i]) : '',
   ];
   const row = document.createElement('tr');
   row.append(
@@ -247,9 +291,13 @@ function addSplit(i) {
 function finish() {
   setRunning(false);
   setPhase('done');
+  sound.cheer();
+  setTimeout(() => !running && sound.stop(3), 6000);
+  trainer.setFlat();
   const record = sim.toRecord(ride, new Date().toISOString());
   last = record;
   save(LAST_KEY, record);
+  if (field) return finishField(record);
 
   let text = `Finished in ${sim.formatTime(record.time)} at ${record.avgWatts} W average.`;
   if (!best || record.time < best.time) {
@@ -271,6 +319,20 @@ function finish() {
   if (racingComputer()) spoken += record.time < rival.time ? ' You won.' : ' The computer won.';
   say(spoken);
   addEntry(historyEntry(record, racingComputer() ? 'vs computer' : 'vs ghost'));
+  renderRecords();
+}
+
+// A bunch race: placings, not a best time, since riding in the draft is not comparable.
+function finishField(record) {
+  const order = pack.results(field);
+  const place = order.indexOf(field.you) + 1;
+  const winner = order[0];
+  let text = `You finished ${pack.ordinal(place)} of ${order.length} in ${sim.formatTime(record.time)} at ${record.avgWatts} W average.`;
+  if (place === 1) text += ` ${order[1].name} was ${(order[1].ride.t - record.time).toFixed(2)} s back.`;
+  else text += ` ${winner.name} won in ${sim.formatTime(winner.ride.t)}.`;
+  message(text);
+  say(`Finished ${pack.ordinal(place)} of ${order.length}.${place === 1 ? ' You won!' : ''}`);
+  addEntry(historyEntry(record, `scratch race, ${pack.ordinal(place)} of ${order.length}`));
   renderRecords();
 }
 
@@ -302,10 +364,13 @@ function drawTrack() {
   const shown = ride ?? { t: 0, d: 0 };
   const rivalD = rival ? sim.distanceAtTime(rival.trace, shown.t) : null;
   const rivalColour = racingComputer() ? '#f0b429' : '#c9d4e0';
+  const others = field ? field.riders.filter((r) => !r.you) : [];
   if (!overhead) {
-    const name = racingComputer() ? 'Computer' : 'Ghost';
     const lapsToGo = Math.max(0, sim.LAPS - Math.floor(shown.d / sim.LAP_M));
-    drawRiderView(g, width, height, shown.d, rival && { d: rivalD, colour: rivalColour, name }, lapsToGo);
+    const riders = field
+      ? others.map((r) => ({ d: r.pos, offset: 0.4 + r.laneNow * pack.LANE_M, colour: r.colour }))
+      : rival ? [{ d: rivalD, offset: 1.3, colour: rivalColour }] : [];
+    drawRiderView(g, width, height, shown.d, { riders, label: viewLabel(shown.d, rivalD, rivalColour), lapsToGo, offset: field ? 0.4 + field.you.laneNow * pack.LANE_M : 0.4 });
     return;
   }
 
@@ -360,7 +425,51 @@ function drawTrack() {
     g.fill();
   };
   if (rival) dot(rivalD, racingComputer() ? '#d29922' : 'rgba(230, 237, 243, 0.45)');
-  dot(shown.d, '#f85149');
+  for (const r of others) {
+    g.beginPath();
+    g.arc(...beside(r.pos, up(0.4 + r.laneNow * pack.LANE_M)), 6 * bold, 0, 2 * Math.PI);
+    g.fillStyle = r.colour;
+    g.fill();
+  }
+  if (field) {
+    g.beginPath();
+    g.arc(...beside(shown.d, up(0.4 + field.you.laneNow * pack.LANE_M)), 7 * bold, 0, 2 * Math.PI);
+    g.fillStyle = '#f85149';
+    g.fill();
+  } else {
+    dot(shown.d, '#f85149');
+  }
+}
+
+const metres = (m) => (Math.abs(m) < 10 ? Math.abs(m).toFixed(1) : Math.round(Math.abs(m)));
+
+// The banner across the top of the rider's view.
+function viewLabel(d, rivalD, colour) {
+  if (field) {
+    const place = pack.position(field);
+    const order = [...field.riders].sort((a, b) => b.pos - a.pos);
+    const you = field.you;
+    if (place === 1) {
+      const next = order.find((r) => r !== you);
+      return { text: `Leading · ${next.name} ${metres(you.pos - next.pos)} m back`, colour: '#3fb950' };
+    }
+    const leader = order[0];
+    return { text: `${pack.ordinal(place)} of ${field.riders.length} · ${leader.name} leads by ${metres(leader.pos - you.pos)} m`, colour: '#e6edf3' };
+  }
+  if (rivalD === null) return null;
+  const gap = rivalD - d;
+  const name = racingComputer() ? 'Computer' : 'Ghost';
+  return { text: `${name} ${metres(gap)} m ${gap >= 0 ? 'ahead' : 'behind'}`, colour };
+}
+
+// The distance that makes a race close, for the crowd.
+function closeness(d, rivalD) {
+  if (field) {
+    const order = [...field.riders].sort((a, b) => b.pos - a.pos);
+    const other = order[0] === field.you ? order[1] : order[0];
+    return other.pos - d;
+  }
+  return rivalD === null ? Infinity : rivalD - d;
 }
 
 function render() {
@@ -374,9 +483,24 @@ function render() {
   $('lap').textContent = `${Math.min(sim.LAPS, Math.floor(d / sim.LAP_M) + 1)}/${sim.LAPS}`;
   $('toGo').textContent = Math.ceil(sim.RACE_M - d);
 
-  const gap = rival && d > 0 ? t - sim.timeAtDistance(rival.trace, d) : null;
-  $('gap').textContent = gap === null ? '--' : sim.formatGap(gap);
-  $('gap').dataset.state = gap === null ? '' : gap > 0 ? 'behind' : 'ahead';
+  if (field) {
+    const place = pack.position(field);
+    $('gap').textContent = pack.ordinal(place);
+    $('gap').dataset.state = place === 1 ? 'ahead' : '';
+  } else {
+    const gap = rival && d > 0 ? t - sim.timeAtDistance(rival.trace, d) : null;
+    $('gap').textContent = gap === null ? '--' : sim.formatGap(gap);
+    $('gap').dataset.state = gap === null ? '' : gap > 0 ? 'behind' : 'ahead';
+  }
+  const draft = field && running ? Math.round((1 - field.you.draft) * 100) : 0;
+  $('draftChip').hidden = !(field && running);
+  $('draft').textContent = `${draft}%`;
+  $('draftChip').dataset.on = draft >= 5;
+  if (running && ride && countdown <= 0) {
+    const rivalD = rival ? sim.distanceAtTime(rival.trace, t) : null;
+    const lapsToGo = sim.LAPS - Math.floor(d / sim.LAP_M);
+    sound.update({ speed: ride.v, level: sound.crowdLevel({ closeM: closeness(d, rivalD), lapsToGo, toGo: sim.RACE_M - d }) });
+  }
   drawTrack();
 }
 
@@ -465,6 +589,8 @@ function setView(value) {
   drawTrack();
 }
 $('view').addEventListener('click', () => setView(!overhead));
+$('sound').checked = sound.soundOn();
+$('sound').addEventListener('change', () => sound.setSound($('sound').checked));
 $('speech').checked = speechOn();
 $('speech').addEventListener('change', () => {
   setSpeech($('speech').checked);

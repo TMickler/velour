@@ -1,7 +1,7 @@
 // Rider's-eye view of the 250 m track, drawn in perspective on a 2D canvas.
-import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=17';
-import * as mark from './markings.js?v=17';
-import { drawSky, drawStand, drawItem, infieldItems } from './scenery.js?v=17';
+import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=18';
+import * as mark from './markings.js?v=18';
+import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=18';
 
 const INNER = -0.5; // metres right of the rider's line: the inner edge of the track
 const OUTER = INNER + mark.TRACK_WIDTH; // the top of the banking
@@ -54,9 +54,9 @@ export function surfacePoint(d, offset, lift = 0) {
   return { x: p.x - fy * offset, y: p.y + fx * offset, z: up * Math.sin(bank) + lift };
 }
 
-function camera(d, width, height) {
-  const eye = surfacePoint(d - 2, 0.4, 2.2); // just behind the handlebars
-  const look = surfacePoint(d + 9, 0.5, 0.5);
+function camera(d, width, height, offset) {
+  const eye = surfacePoint(d - 2, offset, 2.2); // just behind the handlebars
+  const look = surfacePoint(d + 9, offset + 0.1, 0.5);
   const dx = look.x - eye.x;
   const dy = look.y - eye.y;
   const flat = Math.hypot(dx, dy);
@@ -92,6 +92,79 @@ export const turning = (d) => (bankAt(d) * 180 / Math.PI - STRAIGHT_BANK) / (BEN
 
 const RIVAL_LEAN = (28 * Math.PI) / 180; // how far a rider tips into a bend, as seen on screen
 const BIKE_LEAN = (11 * Math.PI) / 180; // less for your own bars, to keep them readable
+
+// Sunlight on the boards: the banking facing the sun is brighter than the banking facing away.
+const SUN_DIR = { x: Math.cos(SUN.elevation) * Math.cos(SUN.bearing), y: Math.cos(SUN.elevation) * Math.sin(SUN.bearing), z: Math.sin(SUN.elevation) };
+function light(s) {
+  const a = surfacePoint(s, 0);
+  const b = surfacePoint(s + 1, 0);
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  const bank = bankAt(s);
+  // The surface tips towards the infield, which is on the rider's left: (fy, -fx).
+  const nx = ((b.y - a.y) / length) * Math.sin(bank);
+  const ny = (-(b.x - a.x) / length) * Math.sin(bank);
+  const facing = nx * SUN_DIR.x + ny * SUN_DIR.y + Math.cos(bank) * SUN_DIR.z;
+  return Math.round((0.7 + 0.45 * facing) * 20) / 20; // in steps, so colours can be cached
+}
+const shades = new Map();
+function shade(hex, k) {
+  const key = hex + k;
+  if (!shades.has(key)) {
+    const [r, g, b] = [1, 3, 5].map((i) => Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k)));
+    shades.set(key, `rgb(${r}, ${g}, ${b})`);
+  }
+  return shades.get(key);
+}
+
+// Advertising boards along the bottom of the safety fence, painted once and mapped onto it.
+const BOARD_M = 6;
+const BOARDS = [
+  ['#1f4f99', '#ffffff', 'VELOUR'],
+  ['#f0b429', '#111111', 'RIO 250'],
+  ['#c62f2f', '#ffffff', 'KICK IT'],
+  ['#2f7d4f', '#ffffff', 'VELOUR'],
+  ['#e8ecf2', '#1f4f99', '2 KM PURSUIT'],
+];
+let boardStrip = null;
+function boards() {
+  if (boardStrip || typeof document === 'undefined') return boardStrip;
+  const px = 64; // per metre
+  const canvas = document.createElement('canvas');
+  canvas.width = BOARDS.length * BOARD_M * px;
+  canvas.height = 0.45 * px;
+  const g = canvas.getContext('2d');
+  BOARDS.forEach(([back, ink, text], i) => {
+    g.fillStyle = back;
+    g.fillRect(i * BOARD_M * px, 0, BOARD_M * px, canvas.height);
+    g.fillStyle = ink;
+    g.font = `800 ${canvas.height * 0.72}px system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    // Read from the track, the boards run right to left as the lap goes on, so paint them mirrored.
+    g.save();
+    g.translate((i + 0.5) * BOARD_M * px, canvas.height * 0.54);
+    g.scale(-1, 1);
+    g.fillText(text, 0, 0, BOARD_M * px * 0.9);
+    g.restore();
+  });
+  boardStrip = { canvas, px };
+  return boardStrip;
+}
+// One metre of the boards, from s to s + 1, stretched over the four corners it covers on screen.
+function drawBoard(g, s, corners) {
+  const strip = boards();
+  if (!strip || corners.some((p) => !p)) return false;
+  const [topLeft, topRight, bottomLeft] = corners;
+  const lap = ((s % LAP_M) + LAP_M) % LAP_M;
+  const sx = (lap * strip.px) % strip.canvas.width;
+  const w = strip.px * 1.03; // a sliver of overlap hides the seams
+  const h = strip.canvas.height;
+  g.save();
+  g.transform((topRight.x - topLeft.x) / strip.px, (topRight.y - topLeft.y) / strip.px, (bottomLeft.x - topLeft.x) / h, (bottomLeft.y - topLeft.y) / h, topLeft.x, topLeft.y);
+  g.drawImage(strip.canvas, sx, 0, Math.min(w, strip.canvas.width - sx), h, 0, 0, Math.min(w, strip.canvas.width - sx), h);
+  g.restore();
+  return true;
+}
 
 // A line through points, round at the joints, used for limbs and tubing.
 function stroke(g, points, width, colour) {
@@ -133,6 +206,13 @@ function drawRival(g, at, colour, tilt, crank) {
   g.quadraticCurveTo(...p(0.3, 1.25), ...p(0.13, 0.95));
   g.closePath();
   g.fill();
+  g.save(); // the side away from the light
+  g.clip();
+  g.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  g.fillRect(0.02 * m, -1.6 * m, 0.4 * m, 0.7 * m);
+  g.fillStyle = 'rgba(255, 255, 255, 0.12)';
+  g.fillRect(-0.3 * m, -1.6 * m, 0.12 * m, 0.7 * m);
+  g.restore();
   for (const side of [-1, 1]) stroke(g, [p(side * 0.2, 1.38), p(side * 0.27, 1.1)], 0.08 * m, colour); // arms
   g.fillStyle = '#141922';
   g.beginPath();
@@ -236,9 +316,10 @@ function drawBike(g, width, height, d, tilt) {
   g.restore();
 }
 
-// `rival` is null or { d, colour, name }; distances are metres ridden since the start.
-export function drawRiderView(g, width, height, d, rival, lapsToGo = 8) {
-  const { project, eye, horizon, focal, heading } = camera(d, width, height);
+// Distances are metres ridden since the start; offsets are metres up the track from the racing line.
+// `riders`: [{ d, offset, colour }]. `label`: { text, colour } shown at the top, or null.
+export function drawRiderView(g, width, height, d, { riders = [], label = null, lapsToGo = 8, offset = 0.4 } = {}) {
+  const { project, eye, horizon, focal, heading } = camera(d, width, height, offset);
   // A rider's head tips with the bike, so much of the banking reads as a tilted horizon.
   const lean = bankAt(d) * 0.55;
 
@@ -275,7 +356,7 @@ export function drawRiderView(g, width, height, d, rival, lapsToGo = 8) {
         quad(g, [surfacePoint(s, from), surfacePoint(end, from), surfacePoint(end, to), surfacePoint(s, to)].map(project), colour);
       drawStand(g, project, rail, s, end, false);
       patch(INNER - mark.BAND_WIDTH, INNER, mark.COLOURS.band);
-      patch(INNER, OUTER, mark.COLOURS.timber);
+      patch(INNER, OUTER, shade(mark.COLOURS.timber, light(s)));
       patch(INNER + mark.LINES[2].at, INNER + mark.LINES[2].at + 0.12, mark.LINES[2].colour);
       quad(g, [surfacePoint(s, OUTER), surfacePoint(end, OUTER), surfacePoint(end, OUTER, 0.9), surfacePoint(s, OUTER, 0.9)].map(project), '#8d96a3');
     });
@@ -291,9 +372,10 @@ export function drawRiderView(g, width, height, d, rival, lapsToGo = 8) {
       if (start < s + step) patch(start - length / 2, start + length / 2, up(0), up(width_), colour);
     };
 
+    const lit = light(s);
     strip(-mark.BAND_WIDTH, 0, mark.COLOURS.band);
-    strip(0, mark.TRACK_WIDTH, mark.COLOURS.timber);
-    for (let plank = 0.5; plank < mark.TRACK_WIDTH; plank += 1) strip(plank, plank + 0.5, mark.COLOURS.plank);
+    strip(0, mark.TRACK_WIDTH, shade(mark.COLOURS.timber, lit));
+    for (let plank = 0.5; plank < mark.TRACK_WIDTH; plank += 1) strip(plank, plank + 0.5, shade(mark.COLOURS.plank, lit));
     // Staggered plank joints: the only thing that runs across the boards, and it shows your speed.
     for (let row = 0; row < 7; row += 1) {
       if ((((s + row * 3) % 7) + 7) % 7 === 0) patch(s, s + 0.06, up(row), up(row + 0.5), '#a9844f');
@@ -308,18 +390,21 @@ export function drawRiderView(g, width, height, d, rival, lapsToGo = 8) {
     const wall = (from, to, low, high, colour) =>
       quad(g, [surfacePoint(from, OUTER, low), surfacePoint(to, OUTER, low), surfacePoint(to, OUTER, high), surfacePoint(from, OUTER, high)].map(project), colour);
     wall(s, s + step, 0.45, 0.85, 'rgba(190, 210, 235, 0.16)'); // clear panel
-    wall(s, s + step, 0, 0.45, '#8d96a3');
+    const corner = (at, lift) => project(surfacePoint(at, OUTER, lift));
+    if (!drawBoard(g, s, [corner(s, 0.45), corner(s + step, 0.45), corner(s, 0)])) wall(s, s + step, 0, 0.45, '#8d96a3');
     wall(s, s + step, 0.85, 0.93, '#e3e7ed');
     if (((s % 3) + 3) % 3 === 0) wall(s, s + 0.08, 0.45, 0.85, '#e3e7ed');
 
-    // A rider who is behind you is out of sight; the label says how far.
-    if (rival && rival.d > d - 0.3 && rival.d >= s && rival.d < s + step) {
-      const at = project(surfacePoint(rival.d, 1.3));
-      if (at) {
-        // The world is already tipped by `lean`, so take that off to set the angle seen on screen.
-        const tilt = -Math.max(0, turning(rival.d)) * RIVAL_LEAN - lean;
-        drawRival(g, at, rival.colour, tilt, rival.d * 1.5);
-      }
+    // Riders behind or alongside you are out of sight until they are past your front wheel.
+    for (const rider of riders) {
+      if (rider.d <= d + 0.6 || rider.d < s || rider.d >= s + step) continue;
+      const at = project(surfacePoint(rider.d, rider.offset));
+      if (!at) continue;
+      // A soft shadow on the boards, cast towards the infield.
+      patch(rider.d - 1.2, rider.d + 0.5, rider.offset - 0.55, rider.offset + 0.1, 'rgba(40, 24, 8, 0.22)');
+      // The world is already tipped by `lean`, so take that off to set the angle seen on screen.
+      const tilt = -Math.max(0, turning(rider.d)) * RIVAL_LEAN - lean;
+      drawRival(g, at, rider.colour, tilt, rider.d * 1.5);
     }
   };
   for (let s = first + ahead; s >= first; s -= step) add(surfacePoint(s + step / 2, 3), () => nearSegment(s));
@@ -330,19 +415,23 @@ export function drawRiderView(g, width, height, d, rival, lapsToGo = 8) {
   scene.sort((a, b) => b.far - a.far);
   for (const thing of scene) thing.draw();
   g.restore();
+  // Darker corners pull the eye to the track ahead.
+  const vignette = g.createRadialGradient(width / 2, height * 0.45, height * 0.35, width / 2, height * 0.45, Math.hypot(width, height) * 0.62);
+  vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vignette.addColorStop(1, 'rgba(0, 0, 0, 0.32)');
+  g.fillStyle = vignette;
+  g.fillRect(0, 0, width, height);
   drawBike(g, width, height, d, -Math.max(0, turning(d)) * BIKE_LEAN);
 
-  if (rival) {
-    const gap = rival.d - d;
-    const metres = Math.abs(gap) < 10 ? Math.abs(gap).toFixed(1) : Math.round(Math.abs(gap));
-    const text = `${rival.name} ${metres} m ${gap >= 0 ? 'ahead' : 'behind'}`;
-    g.font = `600 ${Math.max(14, height * 0.045)}px system-ui, sans-serif`;
+  if (label) {
+    const size = Math.max(14, height * 0.045);
+    g.font = `600 ${size}px system-ui, sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'top';
-    const half = g.measureText(text).width / 2 + 10;
+    const half = g.measureText(label.text).width / 2 + 10;
     g.fillStyle = 'rgba(13, 17, 23, 0.75)';
-    g.fillRect(width / 2 - half, 8, half * 2, Math.max(14, height * 0.045) + 10);
-    g.fillStyle = rival.colour;
-    g.fillText(text, width / 2, 13);
+    g.fillRect(width / 2 - half, 8, half * 2, size + 10);
+    g.fillStyle = label.colour;
+    g.fillText(label.text, width / 2, 13);
   }
 }
