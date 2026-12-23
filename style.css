@@ -1,0 +1,78 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0d1117; color: #e6edf3; font: 16px/1.4 system-ui, sans-serif; }
+[hidden] { display: none !important; }
+button {
+  padding: 14px 18px; border: 0; border-radius: 10px;
+  font: 600 18px system-ui, sans-serif; background: #2f81f7; color: #fff;
+}
+button:disabled { opacity: 0.4; }
+button.secondary { background: #30363d; }
+input[type="number"], select { width: 6em; font: inherit; background: #161b22; color: inherit; border: 1px solid #30363d; border-radius: 6px; padding: 6px; }
+select { width: auto; }
+label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 0; }
+b { font-variant-numeric: tabular-nums; }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; }
+nav { display: flex; gap: 4px; }
+nav button { background: none; color: #9da7b3; padding: 8px 14px; }
+nav button[aria-current="page"] { background: #161b22; color: #e6edf3; }
+header button { padding: 8px 14px; font-size: 16px; }
+#status { flex: 1; min-width: 10em; margin: 0; text-align: right; color: #9da7b3; font-size: 14px; }
+#status[data-state="ok"] { color: #3fb950; }
+#status[data-state="busy"] { color: #d29922; }
+
+.page { padding: 0 16px 16px; }
+.narrow { max-width: 560px; margin: 0 auto; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+pre { white-space: pre-wrap; word-break: break-all; }
+
+/* Race screen. Upright: one column. */
+#racePage { display: flex; flex-direction: column; gap: 8px; max-width: 480px; margin: 0 auto; }
+.col { display: contents; }
+.power { order: 1; text-align: center; }
+#clock { order: 2; font-size: 48px; font-weight: 700; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; }
+#trackBox { order: 3; position: relative; height: 190px; }
+#track { position: absolute; inset: 0; width: 100%; height: 100%; }
+#message { order: 4; margin: 0; text-align: center; }
+.stats { order: 5; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stats div { background: #161b22; border-radius: 8px; padding: 8px; text-align: center; }
+.stats b { display: block; font-size: 32px; line-height: 1.2; }
+#gap[data-state="ahead"] { color: #3fb950; }
+#gap[data-state="behind"] { color: #f85149; }
+.race { order: 6; }
+.actions { order: 7; display: grid; gap: 8px; }
+.lap-box { order: 8; }
+#watts { font-size: 80px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.unit { color: #9da7b3; font-size: 14px; }
+table { width: 100%; border-collapse: collapse; text-align: right; font-variant-numeric: tabular-nums; }
+th, td { padding: 2px 4px; border-bottom: 1px solid #21262d; }
+th { color: #9da7b3; font-weight: 400; }
+
+/* What shows in each phase: setting up, riding, finished. */
+[data-phase="setup"] .lap-box, [data-phase="setup"] #change { display: none; }
+[data-phase="riding"] header nav, [data-phase="riding"] #disconnect,
+[data-phase="riding"] .race, [data-phase="riding"] #change,
+[data-phase="riding"] #message, [data-phase="done"] .race { display: none; }
+[data-phase="riding"] header { padding-block: 2px; }
+[data-phase="riding"] #watts { font-size: 64px; }
+[data-phase="riding"] #trackBox { height: 160px; }
+
+/* Landscape: the race screen fills the window exactly, with no scrolling. */
+@media (orientation: landscape) and (min-width: 900px) {
+  body { height: 100dvh; display: flex; flex-direction: column; }
+  .page { flex: 1; min-height: 0; overflow: auto; width: 100%; }
+  #racePage { flex-direction: row; gap: 24px; max-width: none; }
+  .col { display: flex; flex-direction: column; min-height: 0; gap: 8px; }
+  .track-col { flex: 3; }
+  .numbers-col { flex: 2; min-width: 0; }
+  #clock { font-size: 80px; }
+  #trackBox, [data-phase="riding"] #trackBox { flex: 1; height: auto; min-height: 0; }
+  #watts, [data-phase="riding"] #watts { font-size: 128px; }
+  .stats b { font-size: 38px; }
+  .lap-box { flex: 1; min-height: 0; overflow: auto; font-size: 14px; line-height: 1.3; }
+  .lap-box { order: 7; }
+  .actions { order: 8; margin-top: auto; }
+  [data-phase="done"] .actions { grid-template-columns: 2fr 1fr; }
+  [data-phase="done"] #watts { font-size: 80px; }
+}

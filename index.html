@@ -5,188 +5,91 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0d1117">
   <title>Velour</title>
-  <style>
-    :root { color-scheme: dark; }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0 auto; max-width: 480px; padding: 16px;
-      background: #0d1117; color: #e6edf3;
-      font: 16px/1.4 system-ui, sans-serif;
-    }
-    h1 { font-size: 18px; margin: 0 0 12px; }
-    #status { min-height: 2.8em; margin: 0; color: #9da7b3; }
-    #status[data-state="ok"] { color: #3fb950; }
-    #status[data-state="busy"] { color: #d29922; }
-    .power { text-align: center; padding: 4px 0 8px; }
-    #watts { font-size: 22vw; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-    @media (min-width: 480px) { #watts { font-size: 106px; } }
-    .unit { color: #9da7b3; }
-    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
-    .stats div { background: #161b22; border-radius: 8px; padding: 12px; text-align: center; }
-    .stats b { display: block; font-size: 32px; font-variant-numeric: tabular-nums; }
-    button {
-      width: 100%; padding: 18px; border: 0; border-radius: 10px;
-      font: 600 18px system-ui, sans-serif; background: #2f81f7; color: #fff;
-    }
-    button:disabled { opacity: 0.4; }
-    #disconnect { background: #30363d; }
-    [hidden] { display: none; }
-    /* While riding, fit watts, clock, track and numbers on one phone screen. */
-    .riding h1, .riding #disconnect, .riding .race, .riding .live, .riding #message { display: none; }
-    .riding .power { padding: 0; }
-    .riding .power .unit { font-size: 12px; }
-    .riding #watts { font-size: 64px; }
-    .riding #clock { font-size: 40px; }
-    .riding canvas { height: 160px; }
-    .riding .stats { margin-bottom: 8px; }
-    .riding .stats div { padding: 6px; }
-    .riding #stop { padding: 12px; }
-    canvas { display: block; width: 100%; height: 190px; }
-    #clock { font-size: 56px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
-    #gap[data-state="ahead"] { color: #3fb950; }
-    #gap[data-state="behind"] { color: #f85149; }
-    #message { text-align: center; min-height: 2.8em; }
-    #stop, .secondary { background: #30363d; }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
-    .row button { padding: 12px; font-size: 15px; }
-    table { width: 100%; margin-top: 12px; border-collapse: collapse; text-align: right; font-variant-numeric: tabular-nums; }
-    th, td { padding: 4px; border-bottom: 1px solid #21262d; }
-    th { color: #9da7b3; font-weight: 400; }
-    h2 { font-size: 16px; margin: 24px 0 8px; }
-    label { display: flex; justify-content: space-between; margin: 8px 0; }
-    select { width: auto !important; }
-    input[type="number"], select { width: 6em; font: inherit; background: #161b22; color: inherit; border: 1px solid #30363d; border-radius: 6px; padding: 6px; }
-    details { margin-top: 16px; color: #9da7b3; font-size: 14px; }
-    pre { white-space: pre-wrap; word-break: break-all; }
-
-    /* Tablet in landscape: track on the left, numbers on the right. */
-    @media (orientation: landscape) and (min-width: 900px) {
-      body { max-width: none; padding: 12px 20px; }
-      #dash {
-        display: grid; column-gap: 24px; align-content: start;
-        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-        grid-template-areas:
-          "status status"
-          "clock power"
-          "track power"
-          "track numbers"
-          "track live"
-          "message connect"
-          "race laps"
-          "go laps";
-        grid-template-rows: auto auto auto auto auto auto auto 1fr;
-      }
-      #dash > * { margin-top: 0; }
-      #status { grid-area: status; min-height: 0; }
-      #clock { grid-area: clock; font-size: 72px; }
-      #track { grid-area: track; height: calc(100vh - 360px); min-height: 260px; }
-      .power { grid-area: power; align-self: center; }
-      #watts { font-size: 130px; }
-      .race-stats { grid-area: numbers; }
-      .live { grid-area: live; }
-      #message { grid-area: message; }
-      #connect, #disconnect { grid-area: connect; align-self: start; }
-      .race { grid-area: race; }
-      #start, #stop { grid-area: go; align-self: start; }
-      #lapTable { grid-area: laps; align-self: start; }
-      h1 { display: none; }
-      .race { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; }
-      .race label, .race p { margin: 4px 0; gap: 8px; }
-      .race #rivalOptions { display: flex; gap: 24px; align-items: center; }
-      .race #rivalOptions[hidden] { display: none; }
-      .riding #dash {
-        grid-template-areas:
-          "status status"
-          "clock power"
-          "track power"
-          "track numbers"
-          "track connect"
-          "track laps"
-          "go laps";
-        grid-template-rows: auto auto auto auto auto 1fr auto;
-      }
-      .riding #status { font-size: 13px; }
-      .riding #clock { font-size: 80px; line-height: 1.1; }
-      .riding #track { height: calc(100vh - 200px); }
-      .riding #watts { font-size: 120px; }
-      .riding .race-stats b { font-size: 44px; }
-      .riding #lapTable { margin-top: 0; font-size: 14px; }
-      .riding #lapTable td, .riding #lapTable th { padding: 1px 4px; }
-    }
-  </style>
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
-<body>
-  <h1>Velour · 2 km race</h1>
-  <div id="dash">
-  <p id="status" data-state="idle" role="status">Not connected</p>
+<body data-phase="setup">
+  <header>
+    <nav>
+      <button data-page="racePage" aria-current="page">Race</button>
+      <button data-page="ridesPage">Rides</button>
+      <button data-page="settingsPage">Settings</button>
+    </nav>
+    <p id="status" data-state="idle" role="status">Not connected</p>
+    <button id="connect">Connect trainer</button>
+    <button id="disconnect" class="secondary" hidden>Disconnect</button>
+  </header>
 
-  <div class="power">
-    <div id="watts">--</div>
-    <div class="unit">watts</div>
-  </div>
+  <main id="racePage" class="page">
+    <section class="col track-col">
+      <div id="clock">0:00.00</div>
+      <div id="trackBox"><canvas id="track" role="img" aria-label="Velodrome with your position and your rival's"></canvas></div>
+      <p id="message" role="status">Connect the trainer to start.</p>
+    </section>
+    <section class="col numbers-col">
+      <div class="power">
+        <div id="watts">--</div>
+        <div class="unit">watts · 3 s <b id="avg3">--</b> · max <b id="max">--</b></div>
+      </div>
+      <div class="stats">
+        <div><b id="speed">0.0</b>km/h</div>
+        <div><b id="gap">--</b><span id="gapLabel">s to ghost</span></div>
+        <div><b id="lap">1/8</b>lap</div>
+        <div><b id="toGo">2000</b>metres to go</div>
+      </div>
+      <div class="race">
+        <label>Race against
+          <select id="opponent">
+            <option value="ghost">My best (ghost)</option>
+            <option value="steady">Computer: steady</option>
+            <option value="fast">Computer: fast start</option>
+            <option value="strong">Computer: strong finish</option>
+          </select>
+        </label>
+        <div id="rivalOptions" hidden>
+          <label>Computer power (W) <input type="number" id="rivalWatts" value="220" min="80" max="600" step="5" inputmode="numeric"></label>
+          <label>Its finish time <b id="rivalTime"></b></label>
+        </div>
+      </div>
+      <div class="lap-box">
+        <table>
+          <thead><tr><th>Lap</th><th>Split</th><th>Total</th><th id="vsLabel">vs ghost</th></tr></thead>
+          <tbody id="splits"></tbody>
+        </table>
+      </div>
+      <div class="actions">
+        <button id="start" disabled>Start 2 km</button>
+        <button id="stop" class="secondary" hidden>Stop ride</button>
+        <button id="change" class="secondary">Change race</button>
+      </div>
+    </section>
+  </main>
 
-  <div class="stats live">
-    <div><b id="avg3">--</b>3 s average</div>
-    <div><b id="max">--</b>max</div>
-  </div>
-
-  <button id="connect">Connect trainer</button>
-  <button id="disconnect" hidden>Disconnect</button>
-
-  <div id="clock">0:00.00</div>
-  <canvas id="track" role="img" aria-label="Velodrome with your position and the ghost's"></canvas>
-  <div class="stats race-stats">
-    <div><b id="speed">0.0</b>km/h</div>
-    <div><b id="gap">--</b><span id="gapLabel">s to ghost</span></div>
-    <div><b id="lap">1/8</b>lap</div>
-    <div><b id="toGo">2000</b>metres to go</div>
-  </div>
-  <p id="message" role="status">Connect the trainer to start.</p>
-  <div class="race">
-    <label>Race against
-      <select id="opponent">
-        <option value="ghost">My best (ghost)</option>
-        <option value="steady">Computer: steady</option>
-        <option value="fast">Computer: fast start</option>
-        <option value="strong">Computer: strong finish</option>
-      </select>
-    </label>
-    <div id="rivalOptions" hidden>
-      <label>Computer power (W) <input type="number" id="rivalWatts" value="220" min="80" max="600" step="5" inputmode="numeric"></label>
-      <p>Its finish time: <b id="rivalTime"></b></p>
+  <main id="ridesPage" class="page narrow" hidden>
+    <h2>Rides</h2>
+    <p>Best: <span id="best"></span><br>Last: <span id="last"></span></p>
+    <div class="row">
+      <button class="secondary" id="exportJson">Export best (backup)</button>
+      <button class="secondary" id="exportCsv">Export best (CSV)</button>
+      <button class="secondary" id="copyBest">Copy best</button>
+      <button class="secondary" id="exportLast">Export last (CSV)</button>
     </div>
-  </div>
-  <button id="start" disabled>Start 2 km</button>
-  <button id="stop" hidden>Stop ride</button>
+    <label>Restore a backup <input type="file" id="import" accept=".json,application/json"></label>
+    <p id="ridesMessage" role="status"></p>
+  </main>
 
-  <table id="lapTable">
-    <thead><tr><th>Lap</th><th>Split</th><th>Total</th><th id="vsLabel">vs ghost</th></tr></thead>
-    <tbody id="splits"></tbody>
-  </table>
-  </div>
+  <main id="settingsPage" class="page narrow" hidden>
+    <h2>Rider</h2>
+    <label>Rider weight (kg) <input type="number" id="riderKg" min="30" max="200" step="0.5" inputmode="decimal"></label>
+    <label>Bike weight (kg) <input type="number" id="bikeKg" min="5" max="25" step="0.1" inputmode="decimal"></label>
+    <label>Drag area CdA (m²) <input type="number" id="cda" min="0.15" max="0.5" step="0.005" inputmode="decimal"></label>
+    <details>
+      <summary>Diagnostics</summary>
+      <p>Packets received: <span id="packets">0</span><br>Last packet: <code id="raw">none</code></p>
+      <pre id="log"></pre>
+    </details>
+  </main>
 
-  <h2>Rides</h2>
-  <p>Best: <span id="best"></span><br>Last: <span id="last"></span></p>
-  <div class="row">
-    <button class="secondary" id="exportJson">Export best (backup)</button>
-    <button class="secondary" id="exportCsv">Export best (CSV)</button>
-    <button class="secondary" id="copyBest">Copy best</button>
-    <button class="secondary" id="exportLast">Export last (CSV)</button>
-  </div>
-  <label>Restore a backup <input type="file" id="import" accept=".json,application/json"></label>
-
-  <h2>Rider</h2>
-  <label>Rider weight (kg) <input type="number" id="riderKg" min="30" max="200" step="0.5" inputmode="decimal"></label>
-  <label>Bike weight (kg) <input type="number" id="bikeKg" min="5" max="25" step="0.1" inputmode="decimal"></label>
-  <label>Drag area CdA (m²) <input type="number" id="cda" min="0.15" max="0.5" step="0.005" inputmode="decimal"></label>
-
-  <details>
-    <summary>Diagnostics</summary>
-    <p>Packets received: <span id="packets">0</span><br>Last packet: <code id="raw">none</code></p>
-    <pre id="log"></pre>
-  </details>
-
-  <script type="module" src="ride.js?v=5"></script>
-  <script type="module" src="app.js?v=2"></script>
+  <script type="module" src="ride.js?v=6"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>

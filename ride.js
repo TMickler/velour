@@ -1,5 +1,5 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=4';
+import * as sim from './sim.js?v=6';
 
 // Keyed by distance, so earlier 4 km rides are left alone.
 const BEST_KEY = 'velour.best.2000';
@@ -95,6 +95,7 @@ function chooseRival() {
 function changeRace() {
   save(SETTINGS_KEY, readSettings());
   ride = null;
+  setPhase('setup');
   $('splits').replaceChildren();
   chooseRival();
   save(RACE_KEY, { opponent: $('opponent').value, watts: Number($('rivalWatts').value) });
@@ -109,14 +110,39 @@ function wattsAt(ms) {
   return 0;
 }
 
+// Shown on both the race and rides screens, whichever is open.
 function message(text) {
   $('message').textContent = text;
+  $('ridesMessage').textContent = text;
+}
+
+// 'setup', 'riding' or 'done': the stylesheet shows the right controls for each.
+function setPhase(phase) {
+  document.body.dataset.phase = phase;
+  $('start').textContent = phase === 'done' ? 'Race again' : 'Start 2 km';
+}
+
+function showPage(id) {
+  for (const button of document.querySelectorAll('nav button')) {
+    const selected = button.dataset.page === id;
+    $(button.dataset.page).hidden = !selected;
+    if (selected) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+}
+
+// Hide the browser bars for the race, on touch screens that allow it.
+function goFullScreen() {
+  if (!matchMedia('(pointer: coarse)').matches || document.fullscreenElement) return;
+  document.documentElement.requestFullscreen?.().catch(() => {});
 }
 
 function setRunning(value) {
   running = value;
-  document.body.classList.toggle('riding', value);
-  if (value) window.scrollTo(0, 0);
+  if (value) {
+    setPhase('riding');
+    window.scrollTo(0, 0);
+  }
   $('start').hidden = value;
   $('stop').hidden = !value;
   for (const id of ['riderKg', 'bikeKg', 'cda', 'opponent', 'rivalWatts', 'import']) $(id).disabled = value;
@@ -124,6 +150,7 @@ function setRunning(value) {
 }
 
 function start() {
+  goFullScreen();
   ride = sim.createRide(readSettings());
   chooseRival();
   startAt = performance.now() + COUNTDOWN_S * 1000;
@@ -135,6 +162,7 @@ function start() {
 
 function abort() {
   setRunning(false);
+  setPhase('setup');
   ride = null;
   $('splits').replaceChildren();
   message('Ride stopped. Nothing was saved.');
@@ -180,6 +208,7 @@ function addSplit(i) {
 
 function finish() {
   setRunning(false);
+  setPhase('done');
   const record = sim.toRecord(ride, new Date().toISOString());
   last = record;
   save(LAST_KEY, record);
@@ -216,6 +245,7 @@ function drawTrack() {
   const scale = window.devicePixelRatio || 1;
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
+  if (!width || !height) return; // another screen is open
   if (canvas.width !== Math.round(width * scale) || canvas.height !== Math.round(height * scale)) {
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
@@ -232,7 +262,7 @@ function drawTrack() {
     return [width / 2 + p.x * k, height / 2 + p.y * k];
   };
 
-  const bold = Math.max(1, k / 4.5); // thicker lines and bigger riders on a tablet
+  const bold = Math.min(2, Math.max(1, k / 4.5)); // thicker lines and bigger riders on a tablet
   g.beginPath();
   for (let d = 0; d <= sim.LAP_M; d += 2) g.lineTo(...at(d));
   g.closePath();
@@ -330,9 +360,10 @@ window.addEventListener('trainer-power', (event) => {
 });
 
 window.addEventListener('trainer-state', (event) => {
-  connected = event.detail;
+  const was = connected;
+  connected = event.detail; // sent with every power reading, so only announce changes
   $('start').disabled = !connected;
-  if (connected && !running) message('Ready when you are.');
+  if (connected && !was && !running) message('Ready when you are.');
 });
 
 $('start').addEventListener('click', start);
@@ -345,7 +376,11 @@ $('import').addEventListener('change', importRecord);
 for (const id of ['riderKg', 'bikeKg', 'cda', 'opponent', 'rivalWatts']) {
   $(id).addEventListener('change', changeRace);
 }
-window.addEventListener('resize', drawTrack);
+new ResizeObserver(drawTrack).observe($('trackBox'));
+$('change').addEventListener('click', changeRace);
+for (const button of document.querySelectorAll('nav button')) {
+  button.addEventListener('click', () => showPage(button.dataset.page));
+}
 setInterval(() => {
   tick();
   if (running) render();

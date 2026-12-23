@@ -7,7 +7,7 @@ A 2 km race on a simulated 250 m velodrome, with lap splits and a ghost of your 
 ## Ride
 
 1. Open https://tmickler.github.io/velour/ in Bluefy (iPhone) or Chrome (Android). Safari has no Web Bluetooth.
-2. Set your weight under **Rider**.
+2. Set your weight under **Settings**.
 3. Turn the pedals, tap **Connect trainer**, then **Start 2 km**.
 
 Keep the app on screen while riding. Your best and last rides are stored in the browser only,
@@ -23,3 +23,5 @@ trainer's resistance.
 
     node --test test/*.test.mjs
     node test/browser.test.cjs
+    node test/ride.test.cjs
+    node test/layout.test.cjs

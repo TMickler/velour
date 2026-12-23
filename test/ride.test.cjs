@@ -6,7 +6,7 @@ const path = require('node:path');
 const { chromium, devices } = require('playwright');
 
 const root = path.join(__dirname, '..');
-const types = { '.html': 'text/html', '.js': 'text/javascript' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
 (async () => {
   const server = http.createServer((req, res) => {
@@ -36,7 +36,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript' };
         const power = () => window.dispatchEvent(new CustomEvent('trainer-power', { detail: w }));
         state();
         power();
-        window.feed = setInterval(power, 1000);
+        window.feed = setInterval(() => { state(); power(); }, 1000);
       }, watts);
       await page.click('#start');
       await page.clock.runFor(seconds * 1000);
@@ -61,6 +61,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript' };
     assert.match(await text('message'), /off your best/);
     assert.match(await text('gap'), /^\+/);
 
+    await page.click('#change');
     await page.selectOption('#opponent', 'steady');
     await page.fill('#rivalWatts', '200');
     await page.dispatchEvent('#rivalWatts', 'change');
@@ -69,7 +70,9 @@ const types = { '.html': 'text/html', '.js': 'text/javascript' };
     assert.equal(await text('gapLabel'), 's to computer');
     await pursuit(150, 60);
     assert.match(await text('message'), /The computer beat you by/);
+    await page.click('#change');
     await page.selectOption('#opponent', 'ghost');
+    await page.click('[data-page=ridesPage]');
 
     const download = page.waitForEvent('download');
     await page.evaluate(() => { navigator.canShare = () => false; });
