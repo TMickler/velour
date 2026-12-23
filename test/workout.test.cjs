@@ -37,9 +37,14 @@ const fakeTrainer = () => {
   };
   Object.defineProperty(navigator, 'bluetooth', { value: { requestDevice: async () => device } });
   window.watts = 120;
+  let ticks = 0;
   setInterval(() => {
-    const v = new DataView(new ArrayBuffer(4));
+    const v = new DataView(new ArrayBuffer(8));
+    v.setUint16(0, 0x20, true); // crank revolution data present
     v.setInt16(2, window.watts, true);
+    ticks += 1;
+    v.setUint16(4, (ticks * 3) & 0xffff, true); // three turns every two seconds of crank time
+    v.setUint16(6, (ticks * 2048) & 0xffff, true);
     power.value = v;
     power.dispatchEvent(new Event('characteristicvaluechanged'));
   }, 1000);
@@ -79,6 +84,7 @@ const fakeTrainer = () => {
     await run(10);
     assert.deepEqual(await page.evaluate(() => window.writes[0]), [0x00], 'asks for control first');
     assert.deepEqual(await last(), erg(110), 'warm-up is 55% of FTP');
+    assert.equal(await page.textContent('#workoutLive .rpm'), '90');
 
     await run(175);
     assert.equal(await text('stepName'), 'Hard 1/8');

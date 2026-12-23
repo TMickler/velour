@@ -34,6 +34,8 @@ pre { white-space: pre-wrap; word-break: break-all; }
 #clock { order: 2; font-size: 48px; font-weight: 700; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; }
 #trackBox { order: 3; position: relative; height: 190px; }
 #track { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 10px; }
+.cadence { position: absolute; left: 8px; bottom: 8px; z-index: 1; padding: 4px 12px; border-radius: 10px; background: rgba(13, 17, 23, 0.72); font-size: 16px; }
+.cadence b { font-size: 34px; margin-right: 4px; }
 #view { position: absolute; right: 8px; bottom: 8px; z-index: 1; padding: 6px 12px; font-size: 14px; opacity: 0.85; }
 .chart svg { display: block; width: 100%; height: auto; }
 .chart text { fill: #9da7b3; font-size: 12px; }
@@ -72,7 +74,7 @@ th { color: #9da7b3; font-weight: 400; }
 #workoutLive p { margin: 4px 0; }
 .step { font-size: 28px; }
 .step b { font-size: 48px; margin-left: 12px; }
-.big { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.big { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .big div { background: #161b22; border-radius: 8px; }
 .big b { display: block; font-size: 72px; line-height: 1.1; }
 .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }

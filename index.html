@@ -7,7 +7,7 @@
   <title>Velour</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body data-phase="setup">
   <header>
@@ -25,7 +25,7 @@
   <main id="racePage" class="page">
     <section class="col track-col">
       <div id="clock">0:00.00</div>
-      <div id="trackBox"><button id="view" class="secondary">Track view</button><canvas id="track" role="img" aria-label="Velodrome with your position and your rival's"></canvas></div>
+      <div id="trackBox"><div class="cadence"><b class="rpm">--</b> rpm</div><button id="view" class="secondary">Track view</button><canvas id="track" role="img" aria-label="Velodrome with your position and your rival's"></canvas></div>
       <p id="message" role="status">Connect the trainer to start.</p>
     </section>
     <section class="col numbers-col">
@@ -83,6 +83,7 @@
       <div class="big">
         <div><b id="target"></b>target W</div>
         <div><b id="actual"></b>your W</div>
+        <div><b class="rpm">--</b>cadence rpm</div>
       </div>
       <p id="nextStep"></p>
       <p id="workoutNote" role="status"></p>
@@ -131,10 +132,10 @@
     </details>
   </main>
 
-  <script type="module" src="ride.js?v=14"></script>
-  <script type="module" src="app.js?v=14"></script>
-  <script type="module" src="intervals.js?v=14"></script>
-  <script type="module" src="progress.js?v=14"></script>
+  <script type="module" src="ride.js?v=15"></script>
+  <script type="module" src="app.js?v=15"></script>
+  <script type="module" src="intervals.js?v=15"></script>
+  <script type="module" src="progress.js?v=15"></script>
   <script>
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   </script>

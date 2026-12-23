@@ -1,9 +1,10 @@
-import { parsePowerMeasurement, toHex, rollingAverage } from './power.js?v=14';
-import * as trainer from './control.js?v=14';
+import { parsePowerMeasurement, parseCrank, createCrankMeter, parseBikeCadence, toHex, rollingAverage } from './power.js?v=15';
+import * as trainer from './control.js?v=15';
 
 const CYCLING_POWER = 0x1818;
 const POWER_MEASUREMENT = 0x2a63;
 const FITNESS_MACHINE = 0x1826; // FTMS, used to set resistance
+const INDOOR_BIKE_DATA = 0x2ad2;
 const STALE_MS = 3000;
 const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 8000];
 
@@ -18,6 +19,9 @@ let samples = [];
 let maxWatts = 0;
 let packets = 0;
 let lastPacketAt = 0;
+let bikeData = null; // FTMS characteristic, if the trainer has one
+let crank = createCrankMeter();
+let cadence = { rpm: null, at: -Infinity, source: null };
 
 function log(message) {
   const time = new Date().toLocaleTimeString([], { hour12: false });
@@ -49,11 +53,24 @@ function releaseScreen() {
   wakeLock = null;
 }
 
+// The trainer's own cadence figure wins over one worked out from crank turns.
+function setCadence(rpm, source) {
+  if (rpm === null || (source === 'crank' && cadence.source === 'bike' && performance.now() - cadence.at <= STALE_MS)) return;
+  cadence = { rpm, at: performance.now(), source };
+  render();
+}
+
+function onBikeData(event) {
+  setCadence(parseBikeCadence(event.target.value), 'bike');
+}
+
 function onPower(event) {
   const view = event.target.value;
   const reading = parsePowerMeasurement(view);
   $('raw').textContent = toHex(view);
   if (!reading) return;
+  const turn = parseCrank(view);
+  if (turn) setCadence(crank(turn, performance.now()), 'crank');
 
   const now = performance.now();
   lastPacketAt = now;
@@ -72,6 +89,8 @@ function render(now = performance.now()) {
   $('avg3').textContent = rollingAverage(samples, now, 3000) ?? '--';
   $('max').textContent = packets ? maxWatts : '--';
   $('packets').textContent = packets;
+  const rpm = now - cadence.at <= STALE_MS ? cadence.rpm : '--';
+  for (const element of document.querySelectorAll('.rpm')) element.textContent = rpm;
 }
 
 async function openConnection(mySession) {
@@ -97,6 +116,18 @@ async function openConnection(mySession) {
   } catch (err) {
     log(`Resistance control unavailable: ${err.message}`);
   }
+
+  try {
+    const machine = await server.getPrimaryService(FITNESS_MACHINE);
+    const data = await machine.getCharacteristic(INDOOR_BIKE_DATA);
+    if (mySession !== session) return;
+    bikeData?.removeEventListener('characteristicvaluechanged', onBikeData);
+    bikeData = data;
+    bikeData.addEventListener('characteristicvaluechanged', onBikeData);
+    await bikeData.startNotifications();
+  } catch (err) {
+    log(`Trainer bike data unavailable: ${err.message}`);
+  }
 }
 
 async function connect() {
@@ -115,6 +146,8 @@ async function connect() {
     samples = [];
     maxWatts = 0;
     packets = 0;
+    crank = createCrankMeter();
+    cadence = { rpm: null, at: -Infinity, source: null };
     render();
     log(`Selected ${device.name || '(unnamed device)'}`);
     setStatus('Connecting…', 'busy');
@@ -156,6 +189,9 @@ function stop(message = 'Not connected') {
   session += 1;
   characteristic?.removeEventListener('characteristicvaluechanged', onPower);
   characteristic = null;
+  bikeData?.removeEventListener('characteristicvaluechanged', onBikeData);
+  bikeData = null;
+  cadence = { rpm: null, at: -Infinity, source: null };
   trainer.detach();
   if (device?.gatt.connected) device.gatt.disconnect();
   samples = [];
