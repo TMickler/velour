@@ -85,7 +85,6 @@ RED = material('pearl red', (0.42, 0.008, 0.012), 0.3, 0.55, 1.0)
 WHITE = material('white', (0.85, 0.85, 0.83), 0.35)
 TAPE = material('tape', (0.012, 0.012, 0.014), 0.62, 0, 0, tape)
 GOLD = material('titanium', (0.75, 0.48, 0.2), 0.25, 1)
-TYRE = material('tyre', (0.014, 0.014, 0.015), 0.7, 0, 0, noise_bump(900, 0.3))
 GLOVE = material('glove', (0.014, 0.015, 0.018), 0.75, 0, 0, noise_bump(700, 0.5))
 SLEEVE = material('sleeve', (0.36, 0.012, 0.014), 0.55, 0, 0, noise_bump(1100, 0.25))
 SKIN_GAP = material('cuff', (0.8, 0.8, 0.78), 0.6)
@@ -245,21 +244,7 @@ name.matrix_world = Matrix.Translation((0, -0.062, 0.0297)) @ Matrix.Rotation(ma
 scene.collection.objects.link(name)
 text.materials.append(WHITE)
 
-# ---------------------------------------------------------------- front wheel
-hub = Vector((0, 0.022, -0.560))
-
-
-def ring(name, radius, half_width, half_depth, mat, power=2.0):
-    n = 180
-    pts = [(0, hub.y + radius * math.cos(a), hub.z + radius * math.sin(a), half_width, half_depth)
-           for a in (2 * math.pi * i / n for i in range(n + 1))]
-    return loft(name, pts, mat, up=(0, 1, 0), per=1, sides=40, power=power, cap=False)
-
-
-ring('tyre', 0.329, 0.0115, 0.0115, TYRE)
-ring('rim', 0.278, 0.0125, 0.044, CARBON, 2.6)
-for r in (0.250, 0.300):
-    ring('stripe', r, 0.01275, 0.0022, WHITE if r > 0.28 else RED)
+# No front wheel: from a low racing position the bars and stem hide it.
 
 # ---------------------------------------------------------------- hands on the drops
 for side in (-1, 1):

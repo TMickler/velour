@@ -1,14 +1,14 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=28';
-import * as trainer from './control.js?v=28';
-import { getFtp } from './ftp.js?v=28';
-import * as mark from './markings.js?v=28';
-import { drawRiderView, onCockpit } from './view3d.js?v=28';
-import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=28';
-import { addEntry, seedHistory } from './history.js?v=28';
-import * as pack from './field.js?v=28';
-import * as sound from './sound.js?v=28';
-import * as ending from './finish.js?v=28';
+import * as sim from './sim.js?v=29';
+import * as trainer from './control.js?v=29';
+import { getFtp } from './ftp.js?v=29';
+import * as mark from './markings.js?v=29';
+import { drawRiderView, onCockpit } from './view3d.js?v=29';
+import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=29';
+import { addEntry, seedHistory } from './history.js?v=29';
+import * as pack from './field.js?v=29';
+import * as sound from './sound.js?v=29';
+import * as ending from './finish.js?v=29';
 
 const BOARD_EARLY_M = 50; // how far before the line the coach's lap board changes
 

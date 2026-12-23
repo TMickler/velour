@@ -1,7 +1,7 @@
 // Rider's-eye view of the 250 m track, drawn in perspective on a 2D canvas.
-import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=28';
-import * as mark from './markings.js?v=28';
-import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=28';
+import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=29';
+import * as mark from './markings.js?v=29';
+import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=29';
 
 const INNER = -0.5; // metres right of the rider's line: the inner edge of the track
 const OUTER = INNER + mark.TRACK_WIDTH; // the top of the banking
@@ -226,9 +226,9 @@ function drawRival(g, at, colour, tilt, crank) {
   g.restore();
 }
 
-// Your own handlebars, hands and front wheel: a picture rendered by tools/cockpit.py.
+// Your own handlebars and hands: a picture rendered by tools/cockpit.py.
 const cockpit = typeof Image === 'undefined' ? null : new Image();
-if (cockpit) cockpit.src = 'cockpit.webp?v=28';
+if (cockpit) cockpit.src = 'cockpit.webp?v=29';
 export const onCockpit = (redraw) => cockpit?.addEventListener('load', redraw);
 const M_PER_TURN = 7; // metres ridden per turn of the pedals, near enough
 

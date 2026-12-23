@@ -1,6 +1,6 @@
 // The history charts and list on the Rides screen.
-import { loadHistory, toHistoryCsv } from './history.js?v=28';
-import { formatTime, distanceName } from './sim.js?v=28';
+import { loadHistory, toHistoryCsv } from './history.js?v=29';
+import { formatTime, distanceName } from './sim.js?v=29';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
