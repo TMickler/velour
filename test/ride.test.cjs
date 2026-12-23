@@ -25,6 +25,8 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     await page.clock.install();
     // Four frames a second is plenty here and keeps the fake-clock runs quick.
     await page.addInitScript(() => { window.requestAnimationFrame = (f) => setTimeout(f, 250); });
+    // Race logic only: the overhead view draws far faster than the rider's view, which has its own test.
+    await page.addInitScript(() => localStorage.setItem('velour.view', 'overhead'));
     await page.goto(`http://localhost:${server.address().port}/`);
     const text = (id) => page.textContent(`#${id}`);
     assert.ok(await page.isDisabled('#start'), 'cannot start without a trainer');

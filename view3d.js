@@ -1,6 +1,7 @@
 // Rider's-eye view of the 250 m track, drawn in perspective on a 2D canvas.
-import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=12';
-import * as mark from './markings.js?v=12';
+import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=13';
+import * as mark from './markings.js?v=13';
+import { drawSky, drawStand, drawItem, infieldItems } from './scenery.js?v=13';
 
 const INNER = -0.5; // metres right of the rider's line: the inner edge of the track
 const OUTER = INNER + mark.TRACK_WIDTH; // the top of the banking
@@ -63,7 +64,7 @@ function camera(d, width, height) {
   const fy = dy / flat;
   const focal = Math.max(height, width * 0.55);
   const horizon = height * 0.42 - (focal * (look.z - eye.z)) / flat / 3;
-  return (p) => {
+  const project = (p) => {
     const rx = p.x - eye.x;
     const ry = p.y - eye.y;
     const depth = rx * fx + ry * fy;
@@ -71,6 +72,7 @@ function camera(d, width, height) {
     const side = -rx * fy + ry * fx;
     return { x: width / 2 + (focal * side) / depth, y: horizon - (focal * (p.z - eye.z)) / depth, scale: focal / depth, depth };
   };
+  return { project, eye, horizon, focal, heading: Math.atan2(fy, fx) };
 }
 
 function quad(g, points, colour) {
@@ -235,8 +237,8 @@ function drawBike(g, width, height, d, tilt) {
 }
 
 // `rival` is null or { d, colour, name }; distances are metres ridden since the start.
-export function drawRiderView(g, width, height, d, rival) {
-  const project = camera(d, width, height);
+export function drawRiderView(g, width, height, d, rival, lapsToGo = 8) {
+  const { project, eye, horizon, focal, heading } = camera(d, width, height);
   // A rider's head tips with the bike, so much of the banking reads as a tilted horizon.
   const lean = bankAt(d) * 0.55;
 
@@ -244,25 +246,42 @@ export function drawRiderView(g, width, height, d, rival) {
   g.beginPath();
   g.rect(0, 0, width, height);
   g.clip();
-  g.fillStyle = '#161d29'; // roof space
-  g.fillRect(0, 0, width, height);
   g.translate(width / 2, height / 2);
   g.rotate(lean);
   g.translate(-width / 2, -height / 2);
-  g.fillStyle = 'rgba(255, 246, 214, 0.5)';
-  for (let i = -2; i <= 6; i += 1) {
-    g.beginPath(); // roof lights
-    g.ellipse((i + 0.5) * width * 0.2, height * (0.07 + (i % 2 ? 0.035 : 0)), width * 0.03, height * 0.008, 0, 0, 2 * Math.PI);
-    g.fill();
-  }
-  g.fillStyle = '#3d4551'; // safety zone inside the track
-  g.fillRect(-width, height * 0.48, width * 3, height * 2);
+  drawSky(g, width, height, horizon, heading, focal);
+  g.fillStyle = '#5d6b78'; // concrete in the middle of the track
+  g.fillRect(-width, horizon, width * 3, height * 2);
 
   const ahead = 64;
   const step = 1;
   const first = Math.floor(d - 6);
   const up = (metres) => INNER + metres; // metres up from the inner edge -> offset from the rider's line
-  for (let s = first + ahead; s >= first; s -= step) {
+  // A point beyond the top of the fence: `out` metres further from the track, `lift` higher.
+  const rail = (s, out, lift) => {
+    const top = surfacePoint(s, OUTER);
+    const next = surfacePoint(s, OUTER + 1);
+    return { x: top.x + (next.x - top.x) * out, y: top.y + (next.y - top.y) * out, z: top.z + lift };
+  };
+  const scene = []; // { far, draw }, painted from the farthest to the nearest
+  const add = (p, draw) => scene.push({ far: Math.hypot(p.x - eye.x, p.y - eye.y), draw });
+  for (const item of infieldItems(lapsToGo)) add(item, () => drawItem(g, project, item));
+
+  // The rest of the lap, in less detail: it is what you see across the middle.
+  for (let s = first + ahead + step; s < first + LAP_M; s += 5) {
+    const end = Math.min(s + 5, first + LAP_M);
+    add(surfacePoint((s + end) / 2, 3), () => {
+      const patch = (from, to, colour) =>
+        quad(g, [surfacePoint(s, from), surfacePoint(end, from), surfacePoint(end, to), surfacePoint(s, to)].map(project), colour);
+      drawStand(g, project, rail, s, end, false);
+      patch(INNER - mark.BAND_WIDTH, INNER, mark.COLOURS.band);
+      patch(INNER, OUTER, mark.COLOURS.timber);
+      patch(INNER + mark.LINES[2].at, INNER + mark.LINES[2].at + 0.12, mark.LINES[2].colour);
+      quad(g, [surfacePoint(s, OUTER), surfacePoint(end, OUTER), surfacePoint(end, OUTER, 0.9), surfacePoint(s, OUTER, 0.9)].map(project), '#8d96a3');
+    });
+  }
+
+  const nearSegment = (s) => {
     const patch = (near, far, from, to, colour) =>
       quad(g, [surfacePoint(near, from), surfacePoint(far, from), surfacePoint(far, to), surfacePoint(near, to)].map(project), colour);
     const strip = (from, to, colour) => patch(s, s + step, up(from), up(to), colour);
@@ -302,7 +321,14 @@ export function drawRiderView(g, width, height, d, rival) {
         drawRival(g, at, rival.colour, tilt, rival.d * 1.5);
       }
     }
+  };
+  for (let s = first + ahead; s >= first; s -= step) add(surfacePoint(s + step / 2, 3), () => nearSegment(s));
+  // Bleachers are sorted by their back rows, so the fence and boards sit in front of them.
+  for (let s = Math.floor((first + ahead) / 4) * 4; s >= first; s -= 4) {
+    add(rail(s + 2, 6, 0), () => drawStand(g, project, rail, s, s + 4, true));
   }
+  scene.sort((a, b) => b.far - a.far);
+  for (const thing of scene) thing.draw();
   g.restore();
   drawBike(g, width, height, d, -Math.max(0, turning(d)) * BIKE_LEAN);
 

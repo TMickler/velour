@@ -1,5 +1,5 @@
-import { parsePowerMeasurement, toHex, rollingAverage } from './power.js?v=12';
-import * as trainer from './control.js?v=12';
+import { parsePowerMeasurement, toHex, rollingAverage } from './power.js?v=13';
+import * as trainer from './control.js?v=13';
 
 const CYCLING_POWER = 0x1818;
 const POWER_MEASUREMENT = 0x2a63;

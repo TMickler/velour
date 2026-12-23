@@ -1,11 +1,11 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=12';
-import * as trainer from './control.js?v=12';
-import { getFtp } from './ftp.js?v=12';
-import * as mark from './markings.js?v=12';
-import { drawRiderView } from './view3d.js?v=12';
-import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=12';
-import { addEntry, seedHistory } from './history.js?v=12';
+import * as sim from './sim.js?v=13';
+import * as trainer from './control.js?v=13';
+import { getFtp } from './ftp.js?v=13';
+import * as mark from './markings.js?v=13';
+import { drawRiderView } from './view3d.js?v=13';
+import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=13';
+import { addEntry, seedHistory } from './history.js?v=13';
 
 // Keyed by distance, so earlier 4 km rides are left alone.
 const BEST_KEY = 'velour.best.2000';
@@ -304,7 +304,8 @@ function drawTrack() {
   const rivalColour = racingComputer() ? '#f0b429' : '#c9d4e0';
   if (!overhead) {
     const name = racingComputer() ? 'Computer' : 'Ghost';
-    drawRiderView(g, width, height, shown.d, rival && { d: rivalD, colour: rivalColour, name });
+    const lapsToGo = Math.max(0, sim.LAPS - Math.floor(shown.d / sim.LAP_M));
+    drawRiderView(g, width, height, shown.d, rival && { d: rivalD, colour: rivalColour, name }, lapsToGo);
     return;
   }
 
