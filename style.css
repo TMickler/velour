@@ -143,4 +143,15 @@ th { color: #9da7b3; font-weight: 400; }
   .big b { font-size: 140px; }
   .controls { grid-template-columns: repeat(5, 1fr); }
   #profile { flex: 1; height: auto; min-height: 60px; }
+
+  /* Once the race is under way the view gets most of the screen; the numbers take a slim column. */
+  [data-phase="riding"] #racePage, [data-phase="done"] #racePage { gap: 14px; }
+  [data-phase="riding"] .track-col, [data-phase="done"] .track-col { flex: 3.6; }
+  [data-phase="riding"] .numbers-col, [data-phase="done"] .numbers-col { flex: 1; min-width: 270px; max-width: 330px; }
+  [data-phase="riding"] #clock, [data-phase="done"] #clock { font-size: 54px; }
+  [data-phase="riding"] #watts { font-size: 96px; }
+  [data-phase="riding"] .stats b, [data-phase="done"] .stats b { font-size: 30px; }
+  [data-phase="riding"] .stats div, [data-phase="done"] .stats div { padding: 6px 4px; }
+  [data-phase="riding"] .lap-box, [data-phase="done"] .lap-box { font-size: 13px; }
+  [data-phase="done"] .actions { grid-template-columns: 1fr; }
 }
