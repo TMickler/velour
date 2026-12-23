@@ -4,7 +4,7 @@
   "description": "Velodrome races and interval training on a smart trainer",
   "start_url": "./",
   "scope": "./",
-  "display": "fullscreen",
+  "display": "standalone",
   "orientation": "any",
   "background_color": "#0d1117",
   "theme_color": "#0d1117",
