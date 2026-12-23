@@ -1,42 +1,59 @@
 // Rider's-eye view of the 250 m track, drawn in perspective on a 2D canvas.
-import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=9';
+import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=10';
 
 const INNER = -1.5; // metres right of the racing line: the inside edge
-const OUTER = 6; // the top of the banking
-const STRAIGHT_BANK = 12;
-const BEND_BANK = 42;
-const EASE_M = 14; // the banking changes over this distance either side of a bend
+const OUTER = 5.5; // the top of the banking
+// Gentler than a real 250 m track (about 12 and 42 degrees): a flat screen exaggerates the rise.
+const STRAIGHT_BANK = 13;
+const BEND_BANK = 30;
+const CORE_INSET_M = 10; // full banking starts this far into a bend
+const EASE_M = STRAIGHT_M / 2 + CORE_INSET_M; // and eases away until the middle of the straight
 
 // Banking angle in radians at distance d round the lap (measured like trackPoint).
 export function bankAt(d) {
   const bend = Math.PI * BEND_R;
   const half = STRAIGHT_M / 2;
   const s = ((d % LAP_M) + LAP_M) % LAP_M;
-  let outside = Infinity; // metres to the nearest bend
-  for (const start of [half, half + bend + STRAIGHT_M]) {
-    for (const x of [s - LAP_M, s, s + LAP_M]) outside = Math.min(outside, Math.max(start - x, x - start - bend, 0));
+  let outside = Infinity; // metres to the nearest fully banked stretch
+  for (const start of [half + CORE_INSET_M, half + bend + STRAIGHT_M + CORE_INSET_M]) {
+    const length = bend - 2 * CORE_INSET_M;
+    for (const x of [s - LAP_M, s, s + LAP_M]) outside = Math.min(outside, Math.max(start - x, x - start - length, 0));
   }
-  const k = Math.max(0, 1 - outside / EASE_M);
-  return ((STRAIGHT_BANK + (BEND_BANK - STRAIGHT_BANK) * k * k * (3 - 2 * k)) * Math.PI) / 180;
+  const k = 0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, outside / EASE_M)); // no kink at either end
+  return ((STRAIGHT_BANK + (BEND_BANK - STRAIGHT_BANK) * k) * Math.PI) / 180;
+}
+
+// The racing line with each bend eased in over several metres, instead of starting abruptly.
+function easedPoint(d) {
+  let x = 0;
+  let y = 0;
+  let total = 0;
+  for (let k = -14; k <= 14; k += 2) {
+    const weight = 15 - Math.abs(k);
+    const p = trackPoint(d + k);
+    x += p.x * weight;
+    y += p.y * weight;
+    total += weight;
+  }
+  return { x: x / total, y: y / total };
 }
 
 // A point `offset` metres up the track from the racing line, `lift` metres above the boards.
 export function surfacePoint(d, offset, lift = 0) {
-  const p = trackPoint(d);
-  const q = trackPoint(d + 0.5);
-  const b = trackPoint(d - 0.5);
+  const p = easedPoint(d);
+  const q = easedPoint(d + 0.5);
+  const b = easedPoint(d - 0.5);
   const length = Math.hypot(q.x - b.x, q.y - b.y);
   const fx = (q.x - b.x) / length;
   const fy = (q.y - b.y) / length;
   const bank = bankAt(d);
   const up = offset - INNER;
-  const across = INNER + up * Math.cos(bank);
   // Riding anticlockwise, the outside of the track is on the right: (-fy, fx) with y pointing down.
-  return { x: p.x - fy * across, y: p.y + fx * across, z: up * Math.sin(bank) + lift };
+  return { x: p.x - fy * offset, y: p.y + fx * offset, z: up * Math.sin(bank) + lift };
 }
 
 function camera(d, width, height) {
-  const eye = surfacePoint(d - 1.5, 0.3, 1.7); // just behind the handlebars
+  const eye = surfacePoint(d - 2, 0.4, 2.2); // just behind the handlebars
   const look = surfacePoint(d + 9, 0.5, 0.5);
   const dx = look.x - eye.x;
   const dy = look.y - eye.y;
@@ -150,7 +167,7 @@ export function drawRiderView(g, width, height, d, rival) {
     // Barrier at the top of the banking.
     quad(
       g,
-      [surfacePoint(s, OUTER), surfacePoint(s + step, OUTER), surfacePoint(s + step, OUTER, 1.1), surfacePoint(s, OUTER, 1.1)].map(project),
+      [surfacePoint(s, OUTER), surfacePoint(s + step, OUTER), surfacePoint(s + step, OUTER, 0.8), surfacePoint(s, OUTER, 0.8)].map(project),
       shade ? '#39455a' : '#e6edf3',
     );
     // A rider who is behind you is out of sight; the label says how far.
