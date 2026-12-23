@@ -1,4 +1,4 @@
-import { parsePowerMeasurement, toHex, rollingAverage } from './power.js';
+import { parsePowerMeasurement, toHex, rollingAverage } from './power.js?v=2';
 
 const CYCLING_POWER = 0x1818;
 const POWER_MEASUREMENT = 0x2a63;
@@ -24,6 +24,7 @@ function log(message) {
 }
 
 function setStatus(text, state) {
+  window.dispatchEvent(new CustomEvent('trainer-state', { detail: state === 'ok' }));
   $('status').textContent = text;
   $('status').dataset.state = state;
 }
@@ -61,6 +62,7 @@ function onPower(event) {
   maxWatts = Math.max(maxWatts, reading.watts);
   setStatus(`Connected to ${device.name || 'trainer'}`, 'ok');
   render(now);
+  window.dispatchEvent(new CustomEvent('trainer-power', { detail: reading.watts }));
 }
 
 function render(now = performance.now()) {
@@ -171,5 +173,5 @@ setInterval(render, 500);
 
 if (!navigator.bluetooth) {
   $('connect').disabled = true;
-  setStatus('This browser has no Web Bluetooth. Open this page in Chrome on Android over https.', 'idle');
+  setStatus('This browser has no Web Bluetooth. Use Bluefy on iPhone, or Chrome on Android.', 'idle');
 }

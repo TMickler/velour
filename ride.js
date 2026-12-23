@@ -1,0 +1,304 @@
+// The pursuit screen: controls the ride, draws the track, stores the best ride.
+import * as sim from './sim.js?v=2';
+
+const BEST_KEY = 'velour.best';
+const LAST_KEY = 'velour.last';
+const SETTINGS_KEY = 'velour.settings';
+const COUNTDOWN_S = 5;
+const STALE_MS = 3000;
+
+const $ = (id) => document.getElementById(id);
+
+let connected = false;
+let readings = []; // { at: ms, watts }
+let ride = null;
+let startAt = 0; // performance.now() at the start gun
+let running = false; // true during the countdown and the ride
+let best = load(BEST_KEY);
+let last = load(LAST_KEY);
+let ghost = best; // fixed for the length of a ride, even if the ride beats it
+
+function load(key) {
+  try {
+    return sim.parseRecord(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+function save(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function loadSettings() {
+  let stored = {};
+  try {
+    stored = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
+  } catch {
+    // keep the defaults
+  }
+  for (const [key, value] of Object.entries(sim.DEFAULT_SETTINGS)) {
+    $(key).value = stored[key] ?? value;
+  }
+}
+
+function readSettings() {
+  const settings = {};
+  for (const [key, fallback] of Object.entries(sim.DEFAULT_SETTINGS)) {
+    const input = $(key);
+    const value = Number(input.value);
+    const valid = value >= Number(input.min) && value <= Number(input.max);
+    settings[key] = valid ? value : fallback;
+    input.value = settings[key];
+  }
+  return settings;
+}
+
+// Latest reading at or before a moment; zero if the trainer has gone quiet.
+function wattsAt(ms) {
+  for (let i = readings.length - 1; i >= 0; i -= 1) {
+    if (readings[i].at <= ms) return ms - readings[i].at <= STALE_MS ? readings[i].watts : 0;
+  }
+  return 0;
+}
+
+function message(text) {
+  $('message').textContent = text;
+}
+
+function setRunning(value) {
+  running = value;
+  document.body.classList.toggle('riding', value);
+  if (value) window.scrollTo(0, 0);
+  $('start').hidden = value;
+  $('stop').hidden = !value;
+  for (const id of ['riderKg', 'bikeKg', 'cda', 'import']) $(id).disabled = value;
+  $('start').disabled = !connected;
+}
+
+function start() {
+  ride = sim.createRide(readSettings());
+  ghost = best;
+  startAt = performance.now() + COUNTDOWN_S * 1000;
+  setRunning(true);
+  message('Get ready. Standing start.');
+  $('splits').replaceChildren();
+  requestAnimationFrame(frame);
+}
+
+function abort() {
+  setRunning(false);
+  ride = null;
+  $('splits').replaceChildren();
+  message('Ride stopped. Nothing was saved.');
+  render();
+}
+
+// Simulate up to now. Driven by both animation frames and a timer.
+function tick() {
+  if (!running) return;
+  const elapsed = (performance.now() - startAt) / 1000;
+  if (elapsed < 0) return;
+  const laps = ride.splits.length;
+  sim.advance(ride, elapsed, (t) => wattsAt(startAt + t * 1000));
+  if (laps === 0 && ride.t > 0) message('Go!');
+  for (let i = laps; i < ride.splits.length; i += 1) addSplit(i);
+  if (ride.finished) finish();
+}
+
+function frame() {
+  tick();
+  render();
+  if (running) requestAnimationFrame(frame);
+}
+
+function addSplit(i) {
+  const total = ride.splits[i];
+  const cells = [
+    i + 1,
+    (total - (ride.splits[i - 1] ?? 0)).toFixed(2),
+    sim.formatTime(total),
+    ghost ? sim.formatGap(total - ghost.splits[i]) : '',
+  ];
+  const row = document.createElement('tr');
+  row.append(
+    ...cells.map((value) => {
+      const cell = document.createElement('td');
+      cell.textContent = value;
+      return cell;
+    }),
+  );
+  $('splits').prepend(row); // newest on top
+}
+
+function finish() {
+  setRunning(false);
+  const record = sim.toRecord(ride, new Date().toISOString());
+  last = record;
+  save(LAST_KEY, record);
+
+  let text = `Finished in ${sim.formatTime(record.time)} at ${record.avgWatts} W average.`;
+  if (!best || record.time < best.time) {
+    if (best) text += ` New best by ${(best.time - record.time).toFixed(2)} s.`;
+    else text += ' Saved as your first best.';
+    best = record;
+    if (!save(BEST_KEY, record)) text += ' It could not be stored on this phone, so export it now.';
+  } else {
+    text += ` ${(record.time - best.time).toFixed(2)} s off your best.`;
+  }
+  message(text);
+  renderRecords();
+}
+
+function renderRecords() {
+  const describe = (r) =>
+    r ? `${sim.formatTime(r.time)} · ${r.avgWatts} W · ${new Date(r.date).toLocaleDateString()}` : 'none yet';
+  $('best').textContent = describe(best);
+  $('last').textContent = describe(last);
+  for (const id of ['exportJson', 'exportCsv', 'copyBest']) $(id).disabled = !best;
+  $('exportLast').disabled = !last;
+}
+
+function drawTrack() {
+  const canvas = $('track');
+  const scale = window.devicePixelRatio || 1;
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (canvas.width !== Math.round(width * scale)) {
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+  }
+  const g = canvas.getContext('2d');
+  g.setTransform(scale, 0, 0, scale, 0, 0);
+  g.clearRect(0, 0, width, height);
+
+  const margin = 14;
+  const trackW = sim.STRAIGHT_M + 2 * sim.BEND_R;
+  const k = Math.min((width - 2 * margin) / trackW, (height - 2 * margin) / (2 * sim.BEND_R));
+  const at = (d) => {
+    const p = sim.trackPoint(d);
+    return [width / 2 + p.x * k, height / 2 + p.y * k];
+  };
+
+  g.beginPath();
+  for (let d = 0; d <= sim.LAP_M; d += 2) g.lineTo(...at(d));
+  g.closePath();
+  g.lineJoin = 'round';
+  g.strokeStyle = '#8b6b47';
+  g.lineWidth = 18;
+  g.stroke();
+  g.strokeStyle = '#1f6feb'; // the blue band at the inside edge is the racing line here
+  g.lineWidth = 2;
+  g.stroke();
+
+  const [lineX, lineY] = at(0);
+  g.fillStyle = '#fff';
+  g.fillRect(lineX - 1.5, lineY - 9, 3, 18);
+
+  const dot = (d, colour) => {
+    g.beginPath();
+    g.arc(...at(d), 7, 0, 2 * Math.PI);
+    g.fillStyle = colour;
+    g.fill();
+  };
+  const shown = ride ?? { t: 0, d: 0 };
+  if (ghost) dot(sim.distanceAtTime(ghost.trace, shown.t), 'rgba(230, 237, 243, 0.45)');
+  dot(shown.d, '#f85149');
+}
+
+function render() {
+  const countdown = running ? Math.ceil((startAt - performance.now()) / 1000) : 0;
+  const t = ride?.t ?? 0;
+  const d = ride?.d ?? 0;
+  $('clock').textContent = countdown > 0 ? countdown : sim.formatTime(t);
+  $('speed').textContent = ((ride?.v ?? 0) * 3.6).toFixed(1);
+  $('lap').textContent = `${Math.min(sim.LAPS, Math.floor(d / sim.LAP_M) + 1)}/${sim.LAPS}`;
+  $('toGo').textContent = Math.ceil(sim.RACE_M - d);
+
+  const gap = ghost && d > 0 ? t - sim.timeAtDistance(ghost.trace, d) : null;
+  $('gap').textContent = gap === null ? '--' : sim.formatGap(gap);
+  $('gap').dataset.state = gap === null ? '' : gap > 0 ? 'behind' : 'ahead';
+  drawTrack();
+}
+
+async function exportRecord(record, type) {
+  const csv = type === 'csv';
+  const name = `velour-${record.date.slice(0, 10)}-${Math.round(record.time)}s.${type}`;
+  const text = csv ? sim.toCsv(record) : JSON.stringify(record);
+  const file = new File([text], name, { type: csv ? 'text/csv' : 'application/json' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') return; // share sheet closed
+    }
+  }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  message(`Saved ${name}. If no file appeared, use Copy best instead.`);
+}
+
+async function copyBest() {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(best));
+    message('Best ride copied. Paste it into Notes to keep a backup.');
+  } catch (err) {
+    message(`Could not copy: ${err.message}`);
+  }
+}
+
+async function importRecord(event) {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (!file) return;
+  const record = sim.parseRecord(await file.text());
+  if (!record) return message('That file is not a Velour ride.');
+  if (best && record.time >= best.time && !confirm('This ride is not faster than your best. Replace it anyway?')) return;
+  best = ghost = record;
+  save(BEST_KEY, record);
+  renderRecords();
+  render();
+  message('Imported. This ride is now your ghost.');
+}
+
+window.addEventListener('trainer-power', (event) => {
+  const now = performance.now();
+  readings.push({ at: now, watts: event.detail });
+  // Keep enough history to replay a pause in timers without inventing power.
+  while (readings.length && now - readings[0].at > 60000) readings.shift();
+});
+
+window.addEventListener('trainer-state', (event) => {
+  connected = event.detail;
+  $('start').disabled = !connected;
+  if (connected && !running) message('Ready when you are.');
+});
+
+$('start').addEventListener('click', start);
+$('stop').addEventListener('click', abort);
+$('exportJson').addEventListener('click', () => exportRecord(best, 'json'));
+$('exportCsv').addEventListener('click', () => exportRecord(best, 'csv'));
+$('exportLast').addEventListener('click', () => exportRecord(last, 'csv'));
+$('copyBest').addEventListener('click', copyBest);
+$('import').addEventListener('change', importRecord);
+for (const id of ['riderKg', 'bikeKg', 'cda']) {
+  $(id).addEventListener('change', () => save(SETTINGS_KEY, readSettings()));
+}
+window.addEventListener('resize', drawTrack);
+setInterval(() => {
+  tick();
+  if (running) render();
+}, 250);
+
+loadSettings();
+renderRecords();
+render();
