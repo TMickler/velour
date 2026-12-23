@@ -22,6 +22,34 @@ const CLOUDS = Array.from({ length: 11 }, (_, i) => ({
   size: 0.6 + noise(i + 40) * 0.8,
 }));
 
+// Silver envelope, red fins, gondola underneath, and the name down its side.
+function drawBlimp(g, x, y, length) {
+  const half = length / 2;
+  const fat = length * 0.19;
+  g.fillStyle = '#c62f2f';
+  for (const side of [-1, 1]) {
+    g.beginPath(); // tail fins
+    g.moveTo(x - half * 0.62, y + side * fat * 0.45);
+    g.lineTo(x - half * 1.06, y + side * fat * 1.3);
+    g.lineTo(x - half * 0.92, y);
+    g.fill();
+  }
+  const skin = g.createLinearGradient(0, y - fat, 0, y + fat);
+  skin.addColorStop(0, '#ffffff');
+  skin.addColorStop(1, '#8f9aac');
+  g.fillStyle = skin;
+  g.beginPath();
+  g.ellipse(x, y, half, fat, 0, 0, 2 * Math.PI);
+  g.fill();
+  g.fillStyle = '#39424f';
+  g.fillRect(x - length * 0.09, y + fat * 0.93, length * 0.2, fat * 0.34);
+  g.fillStyle = '#c62f2f';
+  g.font = `800 ${fat * 0.85}px system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('VELOUR', x + length * 0.03, y);
+}
+
 // Clouds keep their compass bearing, so they swing past as you go round a bend.
 export function drawSky(g, width, height, horizon, heading, focal) {
   const sky = g.createLinearGradient(0, horizon - height * 0.6, 0, horizon);
@@ -42,6 +70,11 @@ export function drawSky(g, width, height, horizon, heading, focal) {
       g.ellipse(x + dx * r, y + dy * r, k * r, k * r * 0.7, 0, 0, 2 * Math.PI);
     }
     g.fill();
+  }
+  // The blimp hangs off the back straight, so it comes into view once a lap.
+  const off = Math.atan2(Math.sin(Math.PI - heading), Math.cos(Math.PI - heading));
+  if (Math.abs(off) < 1.15) {
+    drawBlimp(g, width / 2 + focal * Math.tan(off) * 0.8, horizon - height * 0.3, height * 0.3);
   }
 }
 
