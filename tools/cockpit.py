@@ -16,6 +16,8 @@ out = sys.argv[1]
 WIDTH = int(sys.argv[2]) if len(sys.argv) > 2 else 1000
 SAMPLES = int(sys.argv[3]) if len(sys.argv) > 3 else 48
 ASPECT = 0.56
+CAMERA = (0, -0.42, 0.34)  # low, so the stem lies away from you
+LOOK_AT = (0, 0, -0.02)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -210,11 +212,11 @@ for side in (-1, 1):
 # ---------------------------------------------------------------- stem, crowns, fork, head tube
 SLOPE = 0.012
 loft('stem', [
-    (0, 0.021, 0.000, 0.0150, 0.0150), (0, 0.016, 0.000, 0.0185, 0.0205), (0, 0.000, 0.001, 0.0200, 0.0225), (0, -0.030, 0.003, 0.0165, 0.0225),
-    (0, -0.075, 0.006, 0.0160, 0.0235), (0, -0.115, 0.009, 0.0190, 0.0250), (0, -0.150, SLOPE, 0.0195, 0.0250), (0, -0.172, SLOPE, 0.0140, 0.0220), (0, -0.182, SLOPE, 0.006, 0.0150),
+    (0, 0.021, 0.000, 0.0150, 0.0150), (0, 0.016, 0.000, 0.0185, 0.0205), (0, 0.000, 0.001, 0.0200, 0.0225), (0, -0.022, 0.003, 0.0165, 0.0225),
+    (0, -0.055, 0.006, 0.0160, 0.0235), (0, -0.085, 0.009, 0.0190, 0.0250), (0, -0.115, SLOPE, 0.0195, 0.0250), (0, -0.137, SLOPE, 0.0140, 0.0220), (0, -0.147, SLOPE, 0.006, 0.0150),
 ], GLOSS, power=3.4)
 axis = Vector((0, math.cos(math.radians(74.5)), -math.sin(math.radians(74.5))))  # down the steering axis
-top = Vector((0, -0.142, -0.026))
+top = Vector((0, -0.107, -0.026))
 for side in (-1, 1):
     # The leg: starts at the upper crown beside the stem, runs down outside the head tube, then past the wheel.
     at = lambda s, x, chord, thick, fore=0.0: (side * x, *(top + axis * s + Vector((0, fore, 0)))[1:], chord, thick)
@@ -223,24 +225,24 @@ for side in (-1, 1):
 loft('crown', [(-0.036, *(top + axis * 0.004)[1:], 0.020, 0.0075), (-0.018, *(top + axis * 0.002)[1:], 0.025, 0.0095), (0.018, *(top + axis * 0.002)[1:], 0.025, 0.0095),
                (0.036, *(top + axis * 0.004)[1:], 0.020, 0.0075)], RED)
 loft('head tube', [(0, *(top + axis * s + Vector((0, -0.02, 0)))[1:], c, 0.0165) for s, c in ((0.012, 0.045), (0.06, 0.055), (0.15, 0.06))], GLOSS, up=(1, 0, 0), power=2.4)
-loft('top tube', [(0, -0.165, -0.050, 0.016, 0.022), (0, -0.30, -0.055, 0.015, 0.022), (0, -0.6, -0.06, 0.014, 0.02)], GLOSS, power=2.8)
+loft('top tube', [(0, -0.130, -0.050, 0.016, 0.022), (0, -0.30, -0.055, 0.015, 0.022), (0, -0.6, -0.06, 0.014, 0.02)], GLOSS, power=2.8)
 
-for y in (-0.128, -0.158):
-    bolt((0, y, 0.0352 if y > -0.14 else 0.0372), (0, 0, 1), 0.0045)
+for y in (-0.096, -0.123):
+    bolt((0, y, 0.0352 if y > -0.11 else 0.0372), (0, 0, 1), 0.0045)
 for x in (-0.0095, 0.0095):
     bolt((x, 0.010, 0.0208), (0, 0.35, 1), 0.0034)
 
 # Name along the top of the stem, read from the saddle.
 text = bpy.data.curves.new('name', 'FONT')
 text.body = 'VELOUR'
-text.size = 0.0190
+text.size = 0.0150
 text.align_x = 'CENTER'
 text.align_y = 'CENTER'
 text.space_character = 1.12
 text.extrude = 0.0001
 name = bpy.data.objects.new('name', text)
 # The stem climbs a little towards the saddle, so the lettering is tipped to lie on it.
-name.matrix_world = Matrix.Translation((0, -0.062, 0.0297)) @ Matrix.Rotation(math.radians(-5.0), 4, 'X') @ Matrix.Rotation(math.radians(90), 4, 'Z')
+name.matrix_world = Matrix.Translation((0, -0.046, 0.0297)) @ Matrix.Rotation(math.radians(-6.5), 4, 'X') @ Matrix.Rotation(math.radians(90), 4, 'Z')
 scene.collection.objects.link(name)
 text.materials.append(WHITE)
 
@@ -320,9 +322,9 @@ so = bpy.data.objects.new('sun', sun); so.rotation_euler = (math.radians(-38), m
 
 # ---------------------------------------------------------------- camera and render
 cam = bpy.data.cameras.new('c'); cam.angle = math.radians(64); cam.clip_start = 0.01
-co = bpy.data.objects.new('c', cam); co.location = (0, -0.235, 0.50); scene.collection.objects.link(co)
+co = bpy.data.objects.new('c', cam); co.location = CAMERA; scene.collection.objects.link(co)
 co.rotation_mode = 'QUATERNION'
-co.rotation_quaternion = (Vector((0, 0.010, 0.0)) - co.location).to_track_quat('-Z', 'Y')
+co.rotation_quaternion = (Vector(LOOK_AT) - co.location).to_track_quat('-Z', 'Y')
 scene.camera = co
 r = scene.render
 r.engine = 'CYCLES'
