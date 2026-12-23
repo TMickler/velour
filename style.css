@@ -127,7 +127,6 @@ th { color: #9da7b3; font-weight: 400; }
   .col { display: flex; flex-direction: column; min-height: 0; gap: 8px; }
   .track-col { flex: 3; }
   .numbers-col { flex: 2; min-width: 0; }
-  #clock { font-size: 80px; }
   #trackBox, [data-phase="riding"] #trackBox { flex: 1; height: auto; min-height: 0; }
   #watts, [data-phase="riding"] #watts { font-size: 128px; }
   .stats b { font-size: 38px; }
@@ -148,7 +147,12 @@ th { color: #9da7b3; font-weight: 400; }
   [data-phase="riding"] #racePage, [data-phase="done"] #racePage { gap: 14px; }
   [data-phase="riding"] .track-col, [data-phase="done"] .track-col { flex: 3.6; }
   [data-phase="riding"] .numbers-col, [data-phase="done"] .numbers-col { flex: 1; min-width: 270px; max-width: 330px; }
-  [data-phase="riding"] #clock, [data-phase="done"] #clock { font-size: 54px; }
+  /* The clock sits on the view, top left, clear of the banner in the middle. */
+  .track-col { position: relative; }
+  #clock, [data-phase="riding"] #clock, [data-phase="done"] #clock {
+    position: absolute; top: 8px; left: 8px; z-index: 2; padding: 2px 14px; border-radius: 10px;
+    background: rgba(13, 17, 23, 0.72); font-size: 44px; text-align: left;
+  }
   [data-phase="riding"] #watts { font-size: 96px; }
   [data-phase="riding"] .stats b, [data-phase="done"] .stats b { font-size: 30px; }
   [data-phase="riding"] .stats div, [data-phase="done"] .stats div { padding: 6px 4px; }

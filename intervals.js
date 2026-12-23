@@ -1,9 +1,9 @@
 // The intervals screen: choose a workout, then follow it while the trainer holds the target.
-import * as trainer from './control.js?v=19';
-import * as plan from './workouts.js?v=19';
-import { getFtp, setFtp, validFtp } from './ftp.js?v=19';
-import { say } from './speech.js?v=19';
-import { addEntry } from './history.js?v=19';
+import * as trainer from './control.js?v=20';
+import * as plan from './workouts.js?v=20';
+import { getFtp, setFtp, validFtp } from './ftp.js?v=20';
+import { say } from './speech.js?v=20';
+import { addEntry } from './history.js?v=20';
 
 const STALE_MS = 3000;
 
