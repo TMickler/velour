@@ -25,7 +25,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(request, { cache: 'no-cache' })
       .then((response) => {
-        if (response.ok) {
+        if (response.ok && !new URL(request.url).searchParams.has('update')) { // update checks are not worth keeping
           const copy = response.clone();
           caches.open(CACHE).then((cache) => cache.put(request, copy));
         }
