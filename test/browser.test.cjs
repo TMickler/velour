@@ -43,7 +43,7 @@ const fakeTrainer = () => {
 
 (async () => {
   const server = http.createServer((req, res) => {
-    const file = path.join(root, req.url === '/' ? 'index.html' : path.basename(req.url.split('?')[0]));
+    const file = path.join(root, req.url.split('?')[0] === '/' ? 'index.html' : path.basename(req.url.split('?')[0]));
     if (!fs.existsSync(file)) return res.writeHead(404).end();
     res.writeHead(200, { 'content-type': types[path.extname(file)] || 'text/plain' });
     res.end(fs.readFileSync(file));

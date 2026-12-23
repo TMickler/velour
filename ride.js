@@ -1,13 +1,13 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=21';
-import * as trainer from './control.js?v=21';
-import { getFtp } from './ftp.js?v=21';
-import * as mark from './markings.js?v=21';
-import { drawRiderView } from './view3d.js?v=21';
-import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=21';
-import { addEntry, seedHistory } from './history.js?v=21';
-import * as pack from './field.js?v=21';
-import * as sound from './sound.js?v=21';
+import * as sim from './sim.js?v=22';
+import * as trainer from './control.js?v=22';
+import { getFtp } from './ftp.js?v=22';
+import * as mark from './markings.js?v=22';
+import { drawRiderView } from './view3d.js?v=22';
+import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=22';
+import { addEntry, seedHistory } from './history.js?v=22';
+import * as pack from './field.js?v=22';
+import * as sound from './sound.js?v=22';
 
 // Keyed by distance, so earlier 4 km rides are left alone.
 const BEST_KEY = 'velour.best.2000';
