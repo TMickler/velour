@@ -3,6 +3,7 @@
 A static web app that reads a Wahoo KICKR over Web Bluetooth. No server, no build step.
 
 A 2 km race on a simulated 250 m velodrome, with lap splits and a ghost of your best ride or a computer rider to race.
+Interval workouts set the trainer's resistance through FTMS.
 
 ## Ride
 
@@ -16,8 +17,8 @@ so export a backup now and then.
 ## Model
 
 Speed comes from power, total weight, drag area (CdA), rolling resistance on timber and air
-density of 1.2 kg/m³. Banking and wheel inertia are ignored. The app does not control the
-trainer's resistance.
+density of 1.2 kg/m³. Banking and wheel inertia are ignored. During a race the trainer is set to a
+flat track; during intervals it holds each target, and releases it when you pause or stop.
 
 ## Tests
 
@@ -25,3 +26,4 @@ trainer's resistance.
     node test/browser.test.cjs
     node test/ride.test.cjs
     node test/layout.test.cjs
+    node test/workout.test.cjs

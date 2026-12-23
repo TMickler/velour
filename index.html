@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0d1117">
   <title>Velour</title>
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body data-phase="setup">
   <header>
     <nav>
       <button data-page="racePage" aria-current="page">Race</button>
+      <button data-page="intervalsPage">Intervals</button>
       <button data-page="ridesPage">Rides</button>
       <button data-page="settingsPage">Settings</button>
     </nav>
@@ -64,6 +65,36 @@
     </section>
   </main>
 
+  <main id="intervalsPage" class="page" hidden>
+    <div id="workoutSetup" class="narrow">
+      <h2>Intervals</h2>
+      <label>Workout <select id="workout"></select></label>
+      <label>Your FTP (W) <input type="number" id="ftp" value="150" min="50" max="500" step="5" inputmode="numeric"></label>
+      <p id="workoutInfo"></p>
+      <p id="controlNote">Connect the trainer for automatic resistance.</p>
+      <button id="startWorkout" disabled>Start workout</button>
+      <p id="workoutDone" role="status"></p>
+    </div>
+    <div id="workoutLive" hidden>
+      <p class="step"><span id="stepName"></span> <b id="stepLeft"></b></p>
+      <div class="big">
+        <div><b id="target"></b>target W</div>
+        <div><b id="actual"></b>your W</div>
+      </div>
+      <p id="nextStep"></p>
+      <p id="workoutNote" role="status"></p>
+      <p>Time left <b id="totalLeft"></b> · intensity <b id="intensity"></b></p>
+      <div class="controls">
+        <button class="secondary" id="easier">Easier</button>
+        <button class="secondary" id="harder">Harder</button>
+        <button id="pause">Pause</button>
+        <button class="secondary" id="skip">Skip step</button>
+        <button class="secondary" id="endWorkout">End workout</button>
+      </div>
+    </div>
+    <div id="profile" aria-hidden="true"></div>
+  </main>
+
   <main id="ridesPage" class="page narrow" hidden>
     <h2>Rides</h2>
     <p>Best: <span id="best"></span><br>Last: <span id="last"></span></p>
@@ -89,7 +120,8 @@
     </details>
   </main>
 
-  <script type="module" src="ride.js?v=6"></script>
-  <script type="module" src="app.js?v=6"></script>
+  <script type="module" src="ride.js?v=7"></script>
+  <script type="module" src="app.js?v=7"></script>
+  <script type="module" src="intervals.js?v=7"></script>
 </body>
 </html>

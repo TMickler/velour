@@ -1,5 +1,6 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
 import * as sim from './sim.js?v=6';
+import * as trainer from './control.js?v=7';
 
 // Keyed by distance, so earlier 4 km rides are left alone.
 const BEST_KEY = 'velour.best.2000';
@@ -151,6 +152,7 @@ function setRunning(value) {
 
 function start() {
   goFullScreen();
+  trainer.setFlat(); // races are ridden on a flat track, never on a workout's fixed target
   ride = sim.createRide(readSettings());
   chooseRival();
   startAt = performance.now() + COUNTDOWN_S * 1000;

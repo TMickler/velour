@@ -53,6 +53,11 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
       await check('riding', '#stop');
       await page.clock.runFor(100000);
       await check('done', '#start');
+      await page.click('[data-page=intervalsPage]');
+      await check('intervals', '#startWorkout');
+      await page.click('#startWorkout');
+      await page.clock.runFor(200000);
+      await check('workout', '#endWorkout');
       assert.deepEqual(errors, []);
       await page.close();
     }

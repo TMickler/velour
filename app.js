@@ -1,8 +1,9 @@
 import { parsePowerMeasurement, toHex, rollingAverage } from './power.js?v=2';
+import * as trainer from './control.js?v=7';
 
 const CYCLING_POWER = 0x1818;
 const POWER_MEASUREMENT = 0x2a63;
-const FITNESS_MACHINE = 0x1826; // not used yet; reported so we know what the trainer offers
+const FITNESS_MACHINE = 0x1826; // FTMS, used to set resistance
 const STALE_MS = 3000;
 const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 8000];
 
@@ -89,10 +90,12 @@ async function openConnection(mySession) {
   log('Subscribed to Cycling Power Measurement');
 
   try {
-    await server.getPrimaryService(FITNESS_MACHINE);
+    const machine = await server.getPrimaryService(FITNESS_MACHINE);
     log('Fitness Machine service (FTMS): present');
-  } catch {
-    log('Fitness Machine service (FTMS): not found');
+    await trainer.attach(machine, log);
+    log('Resistance control ready');
+  } catch (err) {
+    log(`Resistance control unavailable: ${err.message}`);
   }
 }
 
@@ -128,6 +131,7 @@ async function connect() {
 async function onDisconnected() {
   if (!wanted) return;
   const mySession = ++session;
+  trainer.detach();
   samples = [];
   lastPacketAt = -Infinity;
   render();
@@ -152,6 +156,7 @@ function stop(message = 'Not connected') {
   session += 1;
   characteristic?.removeEventListener('characteristicvaluechanged', onPower);
   characteristic = null;
+  trainer.detach();
   if (device?.gatt.connected) device.gatt.disconnect();
   samples = [];
   lastPacketAt = -Infinity;
@@ -162,8 +167,9 @@ function stop(message = 'Not connected') {
 }
 
 $('connect').addEventListener('click', connect);
-$('disconnect').addEventListener('click', () => {
+$('disconnect').addEventListener('click', async () => {
   log('Disconnected by you');
+  await trainer.release(); // do not leave the trainer holding a workout target
   stop();
 });
 document.addEventListener('visibilitychange', () => {

@@ -58,6 +58,22 @@ th { color: #9da7b3; font-weight: 400; }
 [data-phase="riding"] #watts { font-size: 64px; }
 [data-phase="riding"] #trackBox { height: 160px; }
 
+/* Intervals screen. */
+#workoutLive { text-align: center; }
+#workoutLive p { margin: 4px 0; }
+.step { font-size: 28px; }
+.step b { font-size: 48px; margin-left: 12px; }
+.big { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.big div { background: #161b22; border-radius: 8px; }
+.big b { display: block; font-size: 72px; line-height: 1.1; }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+#startWorkout { width: 100%; }
+#profile { display: flex; align-items: flex-end; gap: 2px; height: 90px; margin-top: 12px; }
+#profile i { flex-basis: 0; background: #30587a; border-radius: 2px 2px 0 0; }
+#profile i.past { background: #30363d; }
+#profile i.now { background: #d29922; }
+[data-workout="on"] header nav, [data-workout="on"] #disconnect { display: none; }
+
 /* Landscape: the race screen fills the window exactly, with no scrolling. */
 @media (orientation: landscape) and (min-width: 900px) {
   body { height: 100dvh; display: flex; flex-direction: column; }
@@ -75,4 +91,11 @@ th { color: #9da7b3; font-weight: 400; }
   .actions { order: 8; margin-top: auto; }
   [data-phase="done"] .actions { grid-template-columns: 2fr 1fr; }
   [data-phase="done"] #watts { font-size: 80px; }
+  #intervalsPage { display: flex; flex-direction: column; }
+  #workoutSetup { width: 100%; }
+  #workoutSetup h2 { margin: 0; }
+  #workoutLive { flex: none; }
+  .big b { font-size: 140px; }
+  .controls { grid-template-columns: repeat(5, 1fr); }
+  #profile { flex: 1; height: auto; min-height: 60px; }
 }
