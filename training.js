@@ -1,7 +1,7 @@
 // The Plan screen: shows what to ride today, starts it, and ticks it off when it is done.
-import * as plan from './plan.js?v=24';
-import { loadHistory } from './history.js?v=24';
-import { getFtp } from './ftp.js?v=24';
+import * as plan from './plan.js?v=25';
+import { loadHistory } from './history.js?v=25';
+import { getFtp } from './ftp.js?v=25';
 
 const KEY = 'velour.plan';
 const $ = (id) => document.getElementById(id);

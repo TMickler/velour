@@ -9,7 +9,7 @@ Interval workouts set the trainer's resistance through FTMS. A ramp test estimat
 ## Also
 
 Rider's-eye or overhead track view, spoken splits and cues (switch in **Settings**), history charts
-under **Rides**, and an installable app that works offline: in Chrome, menu → **Add to Home screen** → **Install**.
+under **Rides**, and an installable app (opening it needs a connection): in Chrome, menu → **Add to Home screen** → **Install**.
 
 ## Cardio
 
@@ -48,4 +48,4 @@ flat track; during intervals it holds each target, and releases it when you paus
     node test/backup.test.cjs
     node test/plan.test.cjs
     node test/update.test.cjs
-    node test/stall.test.cjs
+    node test/worker.test.cjs

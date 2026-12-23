@@ -40,7 +40,7 @@
   </script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="style.css?v=25">
 </head>
 <body data-phase="setup">
   <div id="crash" role="alert" hidden></div>
@@ -269,17 +269,22 @@
     </details>
   </main>
 
-  <script type="module" src="ride.js?v=24"></script>
-  <script type="module" src="app.js?v=24"></script>
-  <script type="module" src="intervals.js?v=24"></script>
-  <script type="module" src="progress.js?v=24"></script>
-  <script type="module" src="cardio.js?v=24"></script>
-  <script type="module" src="backup.js?v=24"></script>
-  <script type="module" src="training.js?v=24"></script>
-  <script type="module" src="update.js?v=24"></script>
-  <script type="module" src="launches.js?v=24"></script>
+  <script type="module" src="ride.js?v=25"></script>
+  <script type="module" src="app.js?v=25"></script>
+  <script type="module" src="intervals.js?v=25"></script>
+  <script type="module" src="progress.js?v=25"></script>
+  <script type="module" src="cardio.js?v=25"></script>
+  <script type="module" src="backup.js?v=25"></script>
+  <script type="module" src="training.js?v=25"></script>
+  <script type="module" src="update.js?v=25"></script>
+  <script type="module" src="launches.js?v=25"></script>
   <script>
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+    // Remove the offline worker earlier versions installed (see sw.js). Only ours: other apps share this origin.
+    navigator.serviceWorker?.getRegistration().then((r) => {
+      if (r?.scope !== new URL('./', location).href) return;
+      r.unregister();
+      caches.keys().then((keys) => keys.filter((k) => k.startsWith('velour-') || k === 'log-velour').forEach((k) => caches.delete(k)));
+    }).catch(() => {});
   </script>
 </body>
 </html>

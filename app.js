@@ -1,5 +1,5 @@
-import { parsePowerMeasurement, parseCrank, createCrankMeter, parseBikeCadence, toHex, rollingAverage } from './power.js?v=24';
-import * as trainer from './control.js?v=24';
+import { parsePowerMeasurement, parseCrank, createCrankMeter, parseBikeCadence, toHex, rollingAverage } from './power.js?v=25';
+import * as trainer from './control.js?v=25';
 
 const CYCLING_POWER = 0x1818;
 const POWER_MEASUREMENT = 0x2a63;

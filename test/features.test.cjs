@@ -1,4 +1,4 @@
-// Rider view, spoken splits, history and offline use.
+// Rider view, spoken splits, and history.
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
@@ -82,17 +82,6 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     assert.deepEqual(errors, []);
     await context.close();
 
-    // Offline: once visited, the app loads with no network at all.
-    const offline = await browser.newContext();
-    const second = await offline.newPage();
-    second.on('pageerror', (e) => errors.push(e.message));
-    await second.goto(url);
-    await second.evaluate(() => navigator.serviceWorker.ready);
-    await second.waitForFunction(() => navigator.serviceWorker.controller);
-    await offline.setOffline(true);
-    await second.reload();
-    await second.waitForFunction(() => document.querySelectorAll('#workout option').length > 0);
-    assert.deepEqual(errors, []);
     console.log('features test passed');
   } finally {
     await browser.close();

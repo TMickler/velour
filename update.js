@@ -18,7 +18,6 @@ async function check() {
   } catch {
     return; // offline: carry on with this version
   }
-  navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {});
   waiting = true;
   const reload = () => {
     if (busy()) return setTimeout(reload, 5000);
