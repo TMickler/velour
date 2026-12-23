@@ -20,6 +20,40 @@ export const WORKOUTS = [
   workout('2km', '2 km sharpener', 240, repeat(3, [120, 105], [120, 50]), 180),
 ];
 
+// Ramp test: an easy warm-up, then one-minute steps in fixed watts until the rider cannot hold one.
+export const RAMP_TEST = {
+  id: 'ramp',
+  name: 'Ramp test (find your FTP)',
+  ramp: true,
+  steps: [
+    { label: 'Warm up', seconds: 300, watts: 80 },
+    ...Array.from({ length: 30 }, (_, i) => ({ label: `Ramp minute ${i + 1}`, seconds: 60, watts: 100 + 20 * i })),
+  ],
+};
+export const MIN_RAMP_S = 180; // a shorter effort says nothing useful about FTP
+
+// Best average power over any full minute, from (watts, seconds) samples.
+export function createMeter(windowS = 60) {
+  const samples = [];
+  let time = 0;
+  let energy = 0;
+  return {
+    best: 0,
+    add(watts, seconds) {
+      samples.push([watts, seconds]);
+      time += seconds;
+      energy += watts * seconds;
+      while (time - samples[0][1] >= windowS - 1e-6) {
+        const [w, s] = samples.shift();
+        time -= s;
+        energy -= w * s;
+      }
+      if (time >= windowS - 1e-6) this.best = Math.max(this.best, energy / time);
+    },
+  };
+}
+export const ftpFromRamp = (bestMinute) => Math.round(bestMinute * 0.75);
+
 export const totalSeconds = (steps) => steps.reduce((sum, s) => sum + s.seconds, 0);
 
 export function createRun(workoutToRun) {
@@ -55,3 +89,6 @@ export const secondsRemaining = (run) =>
 // Target in watts, with the rider's harder/easier adjustment, kept within sane limits.
 export const targetWatts = (pct, ftp, intensity) =>
   Math.min(800, Math.max(40, Math.round((pct * ftp * intensity) / 10000)));
+
+// Ramp steps are fixed watts; workout steps are relative to FTP.
+export const stepWatts = (s, ftp, intensity) => s.watts ?? targetWatts(s.pct, ftp, intensity);

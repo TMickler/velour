@@ -1,6 +1,7 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=6';
-import * as trainer from './control.js?v=7';
+import * as sim from './sim.js?v=8';
+import * as trainer from './control.js?v=8';
+import { getFtp } from './ftp.js?v=8';
 
 // Keyed by distance, so earlier 4 km rides are left alone.
 const BEST_KEY = 'velour.best.2000';
@@ -72,17 +73,19 @@ function loadRace() {
     // keep the defaults
   }
   if (stored.opponent === 'ghost' || Object.hasOwn(sim.STYLES, stored.opponent)) $('opponent').value = stored.opponent;
-  if (stored.watts) $('rivalWatts').value = stored.watts;
+  if (stored.pct) $('rivalPct').value = stored.pct;
 }
 
 function chooseRival() {
   const computer = racingComputer();
   $('rivalOptions').hidden = !computer;
   if (computer) {
-    const input = $('rivalWatts');
+    const input = $('rivalPct');
     const value = Number(input.value);
     if (!(value >= Number(input.min) && value <= Number(input.max))) input.value = input.defaultValue;
-    rival = sim.computerRide(Number(input.value), $('opponent').value, readSettings());
+    const watts = Math.round((Number(input.value) * getFtp()) / 100);
+    $('rivalPower').textContent = `${watts} W`;
+    rival = sim.computerRide(watts, $('opponent').value, readSettings());
     $('rivalTime').textContent = sim.formatTime(rival.time);
   } else {
     rival = best;
@@ -99,7 +102,7 @@ function changeRace() {
   setPhase('setup');
   $('splits').replaceChildren();
   chooseRival();
-  save(RACE_KEY, { opponent: $('opponent').value, watts: Number($('rivalWatts').value) });
+  save(RACE_KEY, { opponent: $('opponent').value, pct: Number($('rivalPct').value) });
   render();
 }
 
@@ -146,7 +149,7 @@ function setRunning(value) {
   }
   $('start').hidden = value;
   $('stop').hidden = !value;
-  for (const id of ['riderKg', 'bikeKg', 'cda', 'opponent', 'rivalWatts', 'import']) $(id).disabled = value;
+  for (const id of ['riderKg', 'bikeKg', 'cda', 'opponent', 'rivalPct', 'import']) $(id).disabled = value;
   $('start').disabled = !connected;
 }
 
@@ -375,9 +378,14 @@ $('exportCsv').addEventListener('click', () => exportRecord(best, 'csv'));
 $('exportLast').addEventListener('click', () => exportRecord(last, 'csv'));
 $('copyBest').addEventListener('click', copyBest);
 $('import').addEventListener('change', importRecord);
-for (const id of ['riderKg', 'bikeKg', 'cda', 'opponent', 'rivalWatts']) {
+for (const id of ['riderKg', 'bikeKg', 'cda', 'opponent', 'rivalPct']) {
   $(id).addEventListener('change', changeRace);
 }
+window.addEventListener('ftp-changed', () => {
+  if (running || document.body.dataset.phase !== 'setup') return; // start() picks it up
+  chooseRival();
+  render();
+});
 new ResizeObserver(drawTrack).observe($('trackBox'));
 $('change').addEventListener('click', changeRace);
 for (const button of document.querySelectorAll('nav button')) {

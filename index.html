@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0d1117">
   <title>Velour</title>
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body data-phase="setup">
   <header>
@@ -47,7 +47,8 @@
           </select>
         </label>
         <div id="rivalOptions" hidden>
-          <label>Computer power (W) <input type="number" id="rivalWatts" value="220" min="80" max="600" step="5" inputmode="numeric"></label>
+          <label>Computer effort (% of FTP) <input type="number" id="rivalPct" value="100" min="60" max="160" step="5" inputmode="numeric"></label>
+          <label>Its power <b id="rivalPower"></b></label>
           <label>Its finish time <b id="rivalTime"></b></label>
         </div>
       </div>
@@ -83,7 +84,7 @@
       </div>
       <p id="nextStep"></p>
       <p id="workoutNote" role="status"></p>
-      <p>Time left <b id="totalLeft"></b> · intensity <b id="intensity"></b></p>
+      <p id="timeNote"></p>
       <div class="controls">
         <button class="secondary" id="easier">Easier</button>
         <button class="secondary" id="harder">Harder</button>
@@ -120,8 +121,8 @@
     </details>
   </main>
 
-  <script type="module" src="ride.js?v=7"></script>
-  <script type="module" src="app.js?v=7"></script>
-  <script type="module" src="intervals.js?v=7"></script>
+  <script type="module" src="ride.js?v=8"></script>
+  <script type="module" src="app.js?v=8"></script>
+  <script type="module" src="intervals.js?v=8"></script>
 </body>
 </html>

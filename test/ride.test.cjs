@@ -63,8 +63,9 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
     await page.click('#change');
     await page.selectOption('#opponent', 'steady');
-    await page.fill('#rivalWatts', '200');
-    await page.dispatchEvent('#rivalWatts', 'change');
+    await page.fill('#rivalPct', '135');
+    await page.dispatchEvent('#rivalPct', 'change');
+    assert.equal(await text('rivalPower'), '203 W');
     await pursuit(300, 60);
     assert.match(await text('message'), /You beat the computer by/);
     assert.equal(await text('gapLabel'), 's to computer');

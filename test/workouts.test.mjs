@@ -26,3 +26,13 @@ test('targets scale with FTP and intensity, within limits', () => {
   assert.equal(plan.targetWatts(130, 200, 105), 273);
   assert.equal(plan.targetWatts(150, 500, 130), 800);
 });
+
+test('the meter finds the best full minute', () => {
+  const meter = plan.createMeter();
+  for (let i = 0; i < 295; i += 1) meter.add(100, 0.2);
+  assert.equal(meter.best, 0, 'under a minute does not count');
+  for (let i = 0; i < 300; i += 1) meter.add(240, 0.2);
+  for (let i = 0; i < 300; i += 1) meter.add(120, 0.2);
+  assert.ok(Math.abs(meter.best - 240) < 0.5, `${meter.best}`);
+  assert.equal(plan.ftpFromRamp(meter.best), 180);
+});

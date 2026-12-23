@@ -107,9 +107,33 @@ const fakeTrainer = () => {
     assert.deepEqual(await last(), flat, 'ending releases the target');
     assert.equal(await text('workoutDone'), 'Workout stopped.');
 
+    // Ramp test: ride each step on target, then fade.
+    await page.evaluate(() => { window.watts = 80; });
+    await page.selectOption('#workout', 'ramp');
     await page.click('#startWorkout');
-    await run(5);
+    await run(302);
+    assert.equal(await text('stepName'), 'Ramp minute 1');
+    assert.deepEqual(await last(), erg(100));
+    assert.ok(await page.isHidden('#harder'), 'the test cannot be adjusted');
+    for (const watts of [100, 120, 140, 160, 180, 200, 220]) {
+      await page.evaluate((w) => { window.watts = w; }, watts);
+      await run(60);
+    }
+    await page.evaluate(() => { window.watts = 130; });
+    await run(20);
+    assert.match(await text('workoutDone'), /your FTP is now 16[45] W \(was 200 W\)/);
+    assert.deepEqual(await last(), flat);
+    assert.match(await page.inputValue('#ftp'), /^16[45]$/);
+
+    // Giving up early leaves FTP alone.
+    await page.evaluate(() => { window.watts = 100; });
+    await page.click('#startWorkout');
+    await run(2);
+    await page.click('#skip');
+    await run(30);
     await page.click('#endWorkout');
+    assert.match(await text('workoutDone'), /too short/);
+    assert.match(await page.inputValue('#ftp'), /^16[45]$/);
     await page.click('#disconnect');
     await run(2);
     assert.deepEqual(await last(), flat);

@@ -3,7 +3,8 @@
 A static web app that reads a Wahoo KICKR over Web Bluetooth. No server, no build step.
 
 A 2 km race on a simulated 250 m velodrome, with lap splits and a ghost of your best ride or a computer rider to race.
-Interval workouts set the trainer's resistance through FTMS.
+Interval workouts set the trainer's resistance through FTMS. A ramp test estimates your FTP
+(75% of the best minute), and the computer rider's power is set as a share of it.
 
 ## Ride
 
