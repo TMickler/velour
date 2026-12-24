@@ -435,13 +435,13 @@ export function createRiders(gl, { compile, upload, sun, noiseUnit, printUnit })
   gl.uniform1i(uniform.uPrint, printUnit);
   gl.uniform3f(uniform.uSun, sun.x, sun.y, sun.z);
 
-  // `riders`: [{ model, colour, number, d }], d being metres ridden, which turns the pedals and wheels. Without a d
-  // it is a parked bike with nobody on it.
-  return function draw(view, eye, riders, metresPerTurn) {
+  // `riders`: [{ model, colour, number, d, turn }], d being metres ridden, which turns the wheels, and `turn` how many
+  // times the pedals have gone round. Without a d it is a parked bike with nobody on it.
+  return function draw(view, eye, riders) {
     gl.useProgram(program);
     gl.uniformMatrix4fv(uniform.uView, false, view);
     gl.uniform3f(uniform.uEye, eye.x, eye.y, eye.z);
-    for (const { model, colour, number, d } of riders) {
+    for (const { model, colour, number, d, turn } of riders) {
       gl.uniformMatrix4fv(uniform.uModel, false, model);
       gl.uniform3fv(uniform.uColour, linear(colour));
       gl.uniform3fv(uniform.uSkin, SKINS[number % SKINS.length]);
@@ -456,7 +456,6 @@ export function createRiders(gl, { compile, upload, sun, noiseUnit, printUnit })
       gl.uniform1f(uniform.uSpin, (d / 0.335) % (2 * Math.PI));
       gl.bindVertexArray(still.vao);
       gl.drawElements(gl.TRIANGLES, still.count, gl.UNSIGNED_INT, 0);
-      const turn = d / metresPerTurn + number * 0.37; // not all in step
       const step = Math.floor((turn - Math.floor(turn)) * STEPS) % STEPS;
       gl.bindVertexArray(moving.vao);
       gl.drawElements(gl.TRIANGLES, each, gl.UNSIGNED_INT, step * each * 4);

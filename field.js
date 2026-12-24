@@ -1,8 +1,9 @@
 // A scratch race: you and a field of computer riders, all on one track, with drafting.
 // Pure, so it runs in Node tests.
-import * as sim from './sim.js?v=35';
+import * as sim from './sim.js?v=36';
 
 export const BIKE_M = 1.8; // front wheel to back wheel
+const EFFORT_SHOWN_S = 0.6; // a rider takes this long to get out of the saddle
 export const LANE_M = 0.9; // one rider's width up the banking
 const BESIDE_M = BIKE_M + 0.1; // closer than this, wheels overlap and riders must be side by side
 const SEE_M = 60; // a rider further ahead than this is a break, not a wheel to sit on
@@ -66,7 +67,7 @@ export function createField({ watts, settings, count = 6, seed = Date.now(), rac
     const slot = i === 0 ? 2 : i <= 2 ? i - 1 : i;
     const lane = slot % 2;
     const behind = Math.floor(slot / 2) * (BIKE_M + 1.1) + lane * 0.7;
-    Object.assign(r, { behind, lane, laneNow: lane, laneShown: lane, draft: 1, rolled: 0 });
+    Object.assign(r, { behind, lane, laneNow: lane, laneShown: lane, draft: 1, rolled: 0, effort: 1 });
   }
   const easyV = EASY_PACE * sim.steadySpeed(watts, settings);
   const field = { t: 0, raceM, riders, you: riders[0], rand, watts, yourWatts: 0, pushing: false, easyV, easyS: EASY_LAP_M / easyV + EASY_RAMP_S / 2 };
@@ -240,6 +241,7 @@ function stepRider(r, watts, dt, drive = watts) {
     sim.advance(ride, ride.t + sim.STEP_S, () => watts, () => r.draft, () => drive);
   }
   r.watts = watts;
+  if (r.cp) r.effort += (((ride.finished ? 0 : watts / r.cp) - r.effort) * dt) / EFFORT_SHOWN_S;
   r.pos = ride.d + r.rolled;
 }
 

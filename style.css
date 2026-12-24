@@ -64,7 +64,35 @@ pre { white-space: pre-wrap; word-break: break-all; }
 .chart .series { fill: none; stroke: #3987e5; stroke-width: 2; stroke-linejoin: round; }
 .chart .dot { fill: #3987e5; stroke: #0d1117; stroke-width: 2; }
 #historyList { padding-left: 0; list-style: none; }
-#historyList li { padding: 4px 0; border-bottom: 1px solid #21262d; }
+#historyList { margin: 8px 0; }
+#historyList li { border-bottom: 1px solid #21262d; }
+.chart .mean { stroke: #9da7b3; stroke-width: 1; stroke-dasharray: 5 4; }
+.chart .cursor { stroke: #9da7b3; stroke-width: 1; }
+.power-chart svg { touch-action: pan-y; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 8px 0; }
+.tile { padding: 8px 12px; border-radius: 10px; background: #161b22; }
+.tile b { display: block; font-size: 24px; line-height: 1.3; }
+.tile span, .tile small { display: block; font-size: 13px; color: #9da7b3; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.chips button { padding: 10px 14px; font-size: 15px; background: #161b22; color: #9da7b3; }
+.chips button[aria-pressed="true"] { background: #30363d; color: #fff; }
+button.small { padding: 8px 12px; font-size: 14px; }
+.ride { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 8px; background: none; text-align: left; font-size: 16px; }
+.ride[aria-pressed="true"] { background: #1c2b41; }
+.ride small { display: block; font-size: 13px; font-weight: 400; color: #9da7b3; }
+.ride em { margin-left: 8px; padding: 1px 8px; border-radius: 8px; background: #3d3012; color: #f0b429; font-size: 12px; font-style: normal; }
+.ride .result { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.laps { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.laps th, .laps td { padding: 5px 8px; border-bottom: 1px solid #21262d; text-align: right; }
+.laps th { color: #9da7b3; font-size: 13px; font-weight: 400; }
+.laps th:first-child, .laps td:first-child { text-align: left; }
+#rideDetail { padding: 4px 16px 12px; border-radius: 12px; border: 1px solid #21262d; }
+#rideDetail h2 { margin: 8px 0 0; }
+#rideDetail h3 { margin: 14px 0 4px; font-size: 15px; color: #9da7b3; }
+#rideDetail .when { margin: 0; color: #9da7b3; }
+@media (min-width: 900px) {
+  .rides { display: grid; grid-template-columns: minmax(320px, 2fr) 3fr; gap: 24px; align-items: start; margin-bottom: 16px; }
+}
 #message { order: 4; margin: 0; text-align: center; }
 .stats { order: 5; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .stats div { background: #161b22; border-radius: 8px; padding: 8px; text-align: center; }
@@ -197,3 +225,5 @@ th { color: #9da7b3; font-weight: 400; }
   [data-phase="done"] .actions button { padding: 14px 4px; font-size: 15px; }
   [data-phase="done"] #watts { font-size: 64px; }
 }
+
+.ride-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }

@@ -1,9 +1,10 @@
 // Rider's-eye view of the 250 m track, drawn in perspective on a 2D canvas.
-import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=35';
-import * as mark from './markings.js?v=35';
-import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=35';
-import { drawSurface, whenPictureLoads } from './surface.js?v=35';
-import { placeRider } from './rider.js?v=35';
+import { lineOf, pedalTurn, rockOf } from './wander.js?v=36';
+import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=36';
+import * as mark from './markings.js?v=36';
+import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=36';
+import { drawSurface, whenPictureLoads } from './surface.js?v=36';
+import { placeRider } from './rider.js?v=36';
 
 const INNER = -0.5; // metres right of the rider's line: the inner edge of the track
 const OUTER = INNER + mark.TRACK_WIDTH; // the top of the banking
@@ -231,28 +232,61 @@ function drawRival(g, at, colour, tilt, crank) {
 
 // Your own handlebars and hands: a picture rendered by tools/cockpit.py.
 const cockpit = typeof Image === 'undefined' ? null : new Image();
-if (cockpit) cockpit.src = 'cockpit.webp?v=35';
+if (cockpit) cockpit.src = 'cockpit.webp?v=36';
 export const onCockpit = (redraw) => {
   cockpit?.addEventListener('load', redraw);
   whenPictureLoads(redraw);
 };
+const YOU = 99; // your own way of riding, in wander.js
 const M_PER_TURN = 7; // metres ridden per turn of the pedals, near enough
 
-function drawBike(g, width, height, d, tilt) {
+const COCKPIT_RISE = 0.007; // the computer stands this much of the picture's width above the bars
+const SCREEN = { x: -0.0252, y: 0.0030, w: 0.0504, h: 0.0587 }; // the computer's screen, in widths of the picture
+
+// The live numbers on the computer: { watts, kmh, share }, `share` being power over FTP.
+function drawScreen(g, w, top, live) {
+  const x = SCREEN.x * w;
+  const y = top + SCREEN.y * w;
+  const W = SCREEN.w * w;
+  const H = SCREEN.h * w;
+  const text = (value, px, at, size, colour, weight = 700) => {
+    g.font = `${weight} ${size * H}px system-ui, sans-serif`;
+    g.fillStyle = colour;
+    g.fillText(value, x + px * W, y + at * H);
+  };
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+  text(live.watts, 0.5, 0.42, 0.4, '#f4f8fc');
+  // A bar for how hard that is, full at one and a half times FTP, with a tick at FTP.
+  g.fillStyle = '#26303b';
+  g.fillRect(x + 0.1 * W, y + 0.52 * H, 0.8 * W, 0.05 * H);
+  g.fillStyle = '#3987e5';
+  g.fillRect(x + 0.1 * W, y + 0.52 * H, 0.8 * W * Math.min(1, Math.max(0, live.share / 1.5)), 0.05 * H);
+  g.fillStyle = '#f4f8fc';
+  g.fillRect(x + (0.1 + 0.8 / 1.5) * W - 0.75, y + 0.49 * H, 1.5, 0.11 * H);
+  text(live.kmh, 0.5, 0.88, 0.25, '#c3cdd8', 600);
+}
+
+function drawBike(g, width, height, d, tilt, live) {
   if (!cockpit?.naturalWidth) return;
   const u = Math.min(width, height * 1.5);
   const w = u * 0.94 * 1.35; // wider than the view, so the arms run off the sides
-  const h = (w * cockpit.naturalHeight) / cockpit.naturalWidth;
+  const top = -u * 0.12 - w * (0.1412 + COCKPIT_RISE);
   g.save();
   g.translate(width / 2, height + u * 0.12); // pivot below the screen, like the tyre contact
-  g.rotate(tilt + 0.005 * Math.sin((d * 2 * Math.PI) / M_PER_TURN)); // and rocking a little with each stroke
-  g.drawImage(cockpit, -w / 2, -u * 0.12 - h * 0.54, w, h);
+  // Rocking a little with each stroke, and more the harder you push.
+  const rock = 0.004 + 0.016 * Math.min(1, Math.max(0, ((live?.share ?? 0) - 1) / 1.2));
+  g.rotate(tilt + rock * Math.sin((d * 2 * Math.PI) / M_PER_TURN));
+  g.drawImage(cockpit, -w / 2, top, w, (w * cockpit.naturalHeight) / cockpit.naturalWidth);
+  if (live) drawScreen(g, w, top, live);
   g.restore();
 }
 
 // Distances are metres ridden since the start; offsets are metres up the track from the racing line.
-// `riders`: [{ d, offset, colour }]. `label`: { text, colour } shown at the top, or null.
-export function drawRiderView(g, width, height, d, { riders = [], label = null, lapsToGo = 8, offset = 0.4 } = {}) {
+// `riders`: [{ d, offset, colour, effort }], effort being power over what they can sustain. `live` as in drawScreen. `label`: { text, colour } shown at the top, or null.
+export function drawRiderView(g, width, height, d, { riders = [], label = null, lapsToGo = 8, offset = 0.4, live = null } = {}) {
+  offset += lineOf(YOU, d) * 0.4; // you wander too, though gently: it is your eyes that move
+  riders = riders.map((r, i) => ({ ...r, lane: r.offset, offset: r.offset + lineOf(i, r.d) }));
   const { project, eye, fx, fy, horizon, focal, heading } = camera(d, width, height, offset);
   // A rider's head tips with the bike, so much of the banking reads as a tilted horizon.
   const lean = bankAt(d) * 0.55;
@@ -286,18 +320,18 @@ export function drawRiderView(g, width, height, d, { riders = [], label = null, 
   const seen = riders.flatMap((rider, number) => {
     if (rider.d < d + LAST_SEEN_M || rider.d > first + ahead) return [];
     const at = surfacePoint(rider.d, rider.offset);
-    const to = surfacePoint(rider.d + 0.5, rider.offset);
-    const from = surfacePoint(rider.d - 0.5, rider.offset);
-    const roll = Math.max(0, turning(rider.d)) * RIVAL_LEAN + bankAt(rider.d) * 0.55;
+    const to = surfacePoint(rider.d + 0.5, rider.lane + lineOf(number, rider.d + 0.5));
+    const from = surfacePoint(rider.d - 0.5, rider.lane + lineOf(number, rider.d - 0.5));
+    const roll = Math.max(0, turning(rider.d)) * RIVAL_LEAN + bankAt(rider.d) * 0.55 + rockOf(number, rider.d, rider.effort);
     const model = placeRider([at.x, at.y, at.z], [to.x - from.x, to.y - from.y, to.z - from.z], roll);
-    return [{ model, colour: rider.colour, number, d: rider.d }];
+    return [{ model, colour: rider.colour, number, d: rider.d, turn: pedalTurn(number, rider.d) }];
   });
   const surface = drawSurface(
     { point: surfacePoint, inner: INNER, sun: SUN_DIR, brands: BOARDS },
     { eye, fx, fy, focal, horizon, width, height, lean },
     [{ d: d - 1.3, offset }, ...riders].map((r) => ({ s: r.d, up: r.offset - INNER })),
     globalThis.devicePixelRatio || 1,
-    { riders: seen, metresPerTurn: M_PER_TURN, lapsToGo },
+    { riders: seen, lapsToGo },
   );
 
   const nearSegment = (s) => {
@@ -390,7 +424,7 @@ export function drawRiderView(g, width, height, d, { riders = [], label = null, 
   vignette.addColorStop(1, 'rgba(0, 0, 0, 0.32)');
   g.fillStyle = vignette;
   g.fillRect(0, 0, width, height);
-  drawBike(g, width, height, d, -Math.max(0, turning(d)) * BIKE_LEAN);
+  drawBike(g, width, height, d, -Math.max(0, turning(d)) * BIKE_LEAN, live);
 
   if (label) {
     const size = Math.max(14, height * 0.045);

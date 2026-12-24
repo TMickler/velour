@@ -1,15 +1,15 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=35';
-import * as trainer from './control.js?v=35';
-import { getFtp } from './ftp.js?v=35';
-import * as mark from './markings.js?v=35';
-import { drawRiderView, onCockpit } from './view3d.js?v=35';
-import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=35';
-import { addEntry, seedHistory } from './history.js?v=35';
-import * as pack from './field.js?v=35';
-import * as sound from './sound.js?v=35';
-import { stats as picture } from './surface.js?v=35';
-import * as ending from './finish.js?v=35';
+import * as sim from './sim.js?v=36';
+import * as trainer from './control.js?v=36';
+import { getFtp } from './ftp.js?v=36';
+import * as mark from './markings.js?v=36';
+import { drawRiderView, onCockpit } from './view3d.js?v=36';
+import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=36';
+import { addEntry, adoptRides, keepRide, seedHistory } from './history.js?v=36';
+import * as pack from './field.js?v=36';
+import * as sound from './sound.js?v=36';
+import { stats as picture } from './surface.js?v=36';
+import * as ending from './finish.js?v=36';
 
 const BOARD_EARLY_M = 50; // how far before the line the coach's lap board changes
 
@@ -35,6 +35,7 @@ let startAt = 0; // performance.now() at the start gun
 let running = false; // true during the countdown and the ride
 let best = null; // at the chosen distance
 let last = null;
+let chased = null; // an older ride picked on the Rides screen to race against, instead of the best
 let rival = null; // ghost or computer; fixed for the length of a ride, even if the ride beats it
 let overhead = false; // false: rider's-eye view
 let counted = null; // last countdown number spoken
@@ -132,8 +133,10 @@ function chooseRival() {
       $('rivalTime').textContent = sim.formatTime(rival.time);
     }
   } else {
-    rival = best;
+    rival = chased ?? best;
   }
+  $('chase').hidden = !chased;
+  if (chased) $('chaseText').textContent = `Racing your ${sim.formatTime(chased.time)} from ${new Date(chased.date).toLocaleDateString()}`;
   if (racingField()) {
     $('gapLabel').textContent = `of ${FIELD_SIZE + 1}`;
     $('vsLabel').textContent = 'place';
@@ -147,6 +150,7 @@ function chooseRival() {
 // The opponent or the rider's figures changed: show the start line again with the new rival.
 function changeRace() {
   endRolling();
+  chased = null;
   save(SETTINGS_KEY, readSettings());
   ride = null;
   field = null;
@@ -372,6 +376,7 @@ function finish() {
   last = record;
   save(lastKey(raceM()), record);
   noteWheel(record);
+  keepRide(record);
   if (field) return finishField(record);
 
   const newBest = !best || record.time < best.time;
@@ -394,6 +399,10 @@ function finish() {
     const margin = record.time - rival.time;
     const by = `${Math.abs(margin).toFixed(2)} s`;
     text += margin < 0 ? ` You beat the computer by ${by}.` : ` The computer beat you by ${by}.`;
+  }
+  if (chased && !racingComputer()) {
+    const margin = record.time - chased.time;
+    text += ` ${Math.abs(margin).toFixed(2)} s ${margin < 0 ? 'faster' : 'slower'} than the ride you raced.`;
   }
   message(text);
   let spoken = `Finished. ${spokenTime(record.time)}.`;
@@ -427,7 +436,7 @@ function finishField(record) {
   renderRecords();
 }
 
-const historyEntry = (r, name) => ({ type: 'race', date: r.date, metres: sim.recordDistance(r), name: `${sim.distanceName(sim.recordDistance(r))} ${name}`.trim(), seconds: r.time, avgWatts: r.avgWatts });
+const historyEntry = (r, name) => ({ type: 'race', date: r.date, metres: sim.recordDistance(r), name: `${sim.distanceName(sim.recordDistance(r))} ${name}`.trim(), seconds: r.time, avgWatts: r.avgWatts, maxWatts: Math.max(...r.trace.map((p) => p[2])) });
 
 function renderRecords() {
   const describe = (r) =>
@@ -472,9 +481,15 @@ function drawTrack() {
     // The coach's board shows the laps left at the line you are coming to, from the last bend on.
     const lapsToGo = Math.max(0, lapCount() - Math.max(0, Math.floor((shown.d + BOARD_EARLY_M) / sim.LAP_M)));
     const riders = field
-      ? others.map((r) => ({ d: line + r.pos, offset: 0.4 + r.laneShown * pack.LANE_M, colour: r.colour }))
+      ? others.map((r) => ({ d: line + r.pos, offset: 0.4 + r.laneShown * pack.LANE_M, colour: r.colour, effort: r.effort }))
       : rival ? [{ d: rivalD, offset: 1.3, colour: rivalColour }] : [];
-    drawRiderView(g, width, height, youD, { riders, label: rolling ? null : viewLabel(shown.d, rivalD, rivalColour), lapsToGo, offset: field ? 0.4 + field.you.laneShown * pack.LANE_M : 0.4 });
+    const watts = $('watts').textContent;
+    const live = {
+      watts,
+      kmh: ((field?.you.ride.v ?? shown.v ?? 0) * 3.6).toFixed(1),
+      share: (Number(watts) || 0) / getFtp(),
+    };
+    drawRiderView(g, width, height, youD, { live, riders, label: rolling ? null : viewLabel(shown.d, rivalD, rivalColour), lapsToGo, offset: field ? 0.4 + field.you.laneShown * pack.LANE_M : 0.4 });
     return;
   }
 
@@ -747,6 +762,19 @@ $('speech').addEventListener('change', () => {
 onCockpit(drawTrack);
 new ResizeObserver(drawTrack).observe($('trackBox'));
 $('change').addEventListener('click', changeRace);
+$('chaseBest').addEventListener('click', changeRace);
+window.addEventListener('export-ride', ({ detail }) => exportRecord(detail, 'csv'));
+// A ride picked on the Rides screen becomes the ghost.
+window.addEventListener('chase-ride', ({ detail }) => {
+  if (running) return;
+  $('distance').value = sim.recordDistance(detail);
+  $('opponent').value = 'ghost';
+  changeRace();
+  chased = detail;
+  chooseRival();
+  render();
+  showPage('racePage');
+});
 for (const button of document.querySelectorAll('nav button')) {
   button.addEventListener('click', () => showPage(button.dataset.page));
 }
@@ -773,6 +801,11 @@ setInterval(() => {
   if (running) render();
 }, 250);
 
+try {
+  adoptRides();
+} catch {
+  // storage blocked
+}
 seedHistory([load(bestKey(2000)), load(lastKey(2000))].filter((r, i, all) => r && all.findIndex((o) => o?.date === r.date) === i).map((r) => historyEntry(r, '')));
 try {
   const stored = localStorage.getItem(COUNTDOWN_KEY);

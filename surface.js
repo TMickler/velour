@@ -1,10 +1,10 @@
 // The whole view from the bike but for your own handlebars, drawn by the graphics chip (WebGL 2): the timber
 // track, its fence, the stands and the landscape here, the other riders in rider.js and the people in the middle
 // in infield.js. Without WebGL view3d.js draws a plainer view itself. The pictures used here are made by the scripts in tools/.
-import { LAP_M } from './sim.js?v=35';
-import * as mark from './markings.js?v=35';
-import { createRiders } from './rider.js?v=35';
-import { createInfield } from './infield.js?v=35';
+import { LAP_M } from './sim.js?v=36';
+import * as mark from './markings.js?v=36';
+import { createRiders } from './rider.js?v=36';
+import { createInfield } from './infield.js?v=36';
 
 const STEP_M = 0.25; // length of each piece of the track
 const PIECES = 16; // and how many across it: where the banking changes the boards twist, and big flat pieces would bend the lines
@@ -639,9 +639,9 @@ function create({ point, inner, sun, brands }) {
     };
     image.src = url;
   };
-  load(2, 'background.webp?v=35', 'landReady', false);
-  load(3, 'sprites.webp?v=35', 'spritesReady', true);
-  load(5, 'blimp.webp?v=35', 'blimpReady', true);
+  load(2, 'background.webp?v=36', 'landReady', false);
+  load(3, 'sprites.webp?v=36', 'spritesReady', true);
+  load(5, 'blimp.webp?v=36', 'blimpReady', true);
   return kit;
 }
 
@@ -677,7 +677,7 @@ let made; // undefined until first asked for, null if this device cannot do it
 
 // Draw the track as seen by `view`, and return the picture, or null if it cannot be drawn here.
 // `shadows`: [{ s, up }] for everyone riding, metres round the lap and up the track. `riders` as in rider.js.
-export function drawSurface(setup, view, shadows, density, { riders = [], metresPerTurn = 7, lapsToGo = 0 } = {}) {
+export function drawSurface(setup, view, shadows, density, { riders = [], lapsToGo = 0 } = {}) {
   if (typeof document === 'undefined') return null;
   if (made === undefined) {
     made = create(setup);
@@ -721,7 +721,7 @@ export function drawSurface(setup, view, shadows, density, { riders = [], metres
   made.infield.draw(made.matrix, view.eye, lapsToGo);
   // Parked bikes, leaving out those behind you, and everyone racing.
   const ahead = made.infield.bikes.filter(({ x, y }) => (x - view.eye.x) * view.fx + (y - view.eye.y) * view.fy > -1);
-  made.drawRiders(made.matrix, view.eye, [...ahead, ...riders], metresPerTurn);
+  made.drawRiders(made.matrix, view.eye, [...ahead, ...riders]);
   gl.useProgram(made.program);
   if (made.spritesReady) {
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);

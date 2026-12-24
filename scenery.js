@@ -142,7 +142,7 @@ export function drawSky(g, width, height, horizon, heading, focal) {
 
 // The blimp hangs off the back straight, so it comes into view once a lap, nosing slowly along.
 const blimp = typeof Image === 'undefined' ? null : new Image();
-if (blimp) blimp.src = 'blimp.webp?v=35';
+if (blimp) blimp.src = 'blimp.webp?v=36';
 function drawAirship(g, width, height, horizon, heading, focal) {
   const now = typeof performance === 'undefined' ? 0 : performance.now() / 1000;
   const off = turnFrom(Math.PI - 0.12 * Math.sin(now / 40), heading);

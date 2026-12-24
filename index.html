@@ -40,7 +40,7 @@
   </script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=35">
+  <link rel="stylesheet" href="style.css?v=36">
 </head>
 <body data-phase="setup">
   <div id="crash" role="alert" hidden></div>
@@ -111,6 +111,7 @@
             <option value="field">Field: scratch race, 6 riders</option>
           </select>
         </label>
+        <p id="chase" hidden><span id="chaseText"></span> <button id="chaseBest" class="secondary small">Use my best</button></p>
         <div id="rivalOptions" hidden>
           <label><span id="rivalPctLabel">Computer effort (% of FTP)</span> <input type="number" id="rivalPct" value="100" min="60" max="160" step="5" inputmode="numeric"></label>
           <label>Its power <b id="rivalPower"></b></label>
@@ -235,24 +236,45 @@
     </div>
   </main>
 
-  <main id="ridesPage" class="page narrow" hidden>
-    <h2>Rides</h2>
-    <p>For the distance chosen on the Race screen.<br>Best: <span id="best"></span><br>Last: <span id="last"></span></p>
-    <div class="row">
-      <button class="secondary" id="exportJson">Export best ride</button>
-      <button class="secondary" id="exportCsv">Export best (CSV)</button>
-      <button class="secondary" id="copyBest">Copy best</button>
-      <button class="secondary" id="exportLast">Export last (CSV)</button>
+  <main id="ridesPage" class="page" hidden>
+    <div class="tiles" id="weekTiles"></div>
+    <div class="rides">
+      <section>
+        <div class="chips" id="rideFilter" role="group" aria-label="Show">
+          <button data-type="" aria-pressed="true">All</button>
+          <button data-type="race" aria-pressed="false">Races</button>
+          <button data-type="workout" aria-pressed="false">Workouts</button>
+          <button data-type="ftp" aria-pressed="false">FTP tests</button>
+        </div>
+        <ul id="historyList"></ul>
+        <button class="secondary" id="moreRides" hidden>Show older</button>
+      </section>
+      <section id="rideDetail" aria-live="polite"></section>
     </div>
-    <label>Load a best ride <input type="file" id="import" accept=".json,application/json"></label>
-    <p id="ridesMessage" role="status"></p>
-    <h2 id="raceChartTitle">Race times (lower is faster)</h2>
-    <div id="raceChart" class="chart"></div>
-    <h2>FTP</h2>
-    <div id="ftpChart" class="chart"></div>
-    <h2>History</h2>
-    <ul id="historyList"></ul>
-    <button class="secondary" id="exportHistory">Export history (CSV)</button>
+    <div class="rides">
+      <section>
+        <h2>Your bests</h2>
+        <div id="bests"></div>
+        <h2>Files</h2>
+        <p>For the distance chosen on the Race screen.<br>Best: <span id="best"></span><br>Last: <span id="last"></span></p>
+        <div class="row">
+          <button class="secondary" id="exportJson">Export best ride</button>
+          <button class="secondary" id="exportCsv">Export best (CSV)</button>
+          <button class="secondary" id="copyBest">Copy best</button>
+          <button class="secondary" id="exportLast">Export last (CSV)</button>
+          <button class="secondary" id="exportHistory">Export history (CSV)</button>
+        </div>
+        <label>Load a best ride <input type="file" id="import" accept=".json,application/json"></label>
+        <p id="ridesMessage" role="status"></p>
+      </section>
+      <section>
+        <h2 id="raceChartTitle">Race times (lower is faster)</h2>
+        <div class="chips" id="chartDistance" role="group" aria-label="Distance"></div>
+        <div id="raceChart" class="chart"></div>
+        <h2>FTP</h2>
+        <div id="ftpChart" class="chart"></div>
+      </section>
+    </div>
   </main>
 
   <main id="settingsPage" class="page narrow" hidden>
@@ -289,15 +311,15 @@
     </details>
   </main>
 
-  <script type="module" src="ride.js?v=35"></script>
-  <script type="module" src="app.js?v=35"></script>
-  <script type="module" src="intervals.js?v=35"></script>
-  <script type="module" src="progress.js?v=35"></script>
-  <script type="module" src="cardio.js?v=35"></script>
-  <script type="module" src="backup.js?v=35"></script>
-  <script type="module" src="training.js?v=35"></script>
-  <script type="module" src="update.js?v=35"></script>
-  <script type="module" src="launches.js?v=35"></script>
+  <script type="module" src="ride.js?v=36"></script>
+  <script type="module" src="app.js?v=36"></script>
+  <script type="module" src="intervals.js?v=36"></script>
+  <script type="module" src="progress.js?v=36"></script>
+  <script type="module" src="cardio.js?v=36"></script>
+  <script type="module" src="backup.js?v=36"></script>
+  <script type="module" src="training.js?v=36"></script>
+  <script type="module" src="update.js?v=36"></script>
+  <script type="module" src="launches.js?v=36"></script>
   <script>
     // Remove the offline worker earlier versions installed (see sw.js). Only ours: other apps share this origin.
     navigator.serviceWorker?.getRegistration().then((r) => {

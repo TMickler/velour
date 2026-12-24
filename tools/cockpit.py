@@ -247,6 +247,32 @@ name.matrix_world = Matrix.Translation((0, -0.046, 0.0297)) @ Matrix.Rotation(ma
 scene.collection.objects.link(name)
 text.materials.append(WHITE)
 
+# The computer: life size (49 x 76 mm), lying along the top of the stem. view3d.js writes the numbers on its screen, at the
+# corners printed at the end (as fractions of the finished picture's width, from its top left).
+TILT = Matrix.Translation((0, -0.040, 0.0400)) @ Matrix.Rotation(math.radians(8), 4, 'X')
+
+
+def slab(half, at, m, bevel):
+    bpy.ops.mesh.primitive_cube_add(size=2)
+    o = bpy.context.object
+    for v in o.data.vertices:
+        v.co = [c * h for c, h in zip(v.co, half)]
+    b = o.modifiers.new('bevel', 'BEVEL')
+    b.width, b.segments, b.limit_method = bevel, 6, 'NONE'
+    o.matrix_world = TILT @ Matrix.Translation(at)
+    o.data.shade_smooth()
+    o.data.materials.append(m)
+
+
+CASE = material('case', (0.012, 0.013, 0.015), rough=0.38)
+GLASS = material('glass', (0.004, 0.005, 0.007), rough=0.12)
+SCREEN = (0.0205, 0.0330)
+slab((0.0245, 0.0380, 0.0060), (0, 0, 0), CASE, 0.0052)
+slab((0.0222, 0.0352, 0.0010), (0, 0, 0.0059), GLASS, 0.0009)
+for x in (-1, 1):
+    slab((0.0010, 0.0060, 0.0020), (x * 0.0246, 0.010, 0), RED, 0.0008)
+slab((0.0110, 0.0150, 0.0060), (0, 0, -0.0085), CASE, 0.0030)
+
 # No front wheel: from a low racing position the bars and stem hide it.
 
 # ---------------------------------------------------------------- hands on the drops
@@ -340,4 +366,8 @@ scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Medium High Contrast'
 scene.view_settings.exposure = 0.35
 r.filepath = out
+from bpy_extras.object_utils import world_to_camera_view
+bpy.context.view_layer.update()
+print('SCREEN', [[round(v, 5) for v in (c.x, (1 - c.y) * scene.render.resolution_y / scene.render.resolution_x)] for c in (
+    world_to_camera_view(scene, co, TILT @ Vector((x * SCREEN[0], y * SCREEN[1], 0.0069))) for x, y in ((-1, 1), (1, 1), (1, -1), (-1, -1)))])
 bpy.ops.render.render(write_still=True)

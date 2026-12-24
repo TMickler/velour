@@ -69,6 +69,26 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     assert.equal(await page.locator('#raceChart .dot').count(), 2);
     assert.equal(await page.locator('#historyList li').count(), 2);
     if (shots) await page.screenshot({ path: `${shots}/rides.png`, fullPage: true });
+    // Each race opens with its laps and power, and an older one can be raced again.
+    assert.equal(await page.locator('#rideDetail tbody tr').count(), 8);
+    assert.equal(await page.locator('#rideDetail .series').count(), 1);
+    assert.equal(await page.locator('#weekTiles .tile b').first().textContent(), '2');
+    await page.click('#rideFilter [data-type=ftp]');
+    assert.equal(await page.locator('#historyList .ride').count(), 0);
+    await page.click('#rideFilter [data-type=race]');
+    await page.click('#historyList li:last-child .ride');
+    await page.click('#rideDetail button:has-text("Race this ride")');
+    assert.ok(await page.isVisible('#racePage'));
+    assert.match(await page.textContent('#chaseText'), /^Racing your 3:\d\d/);
+    assert.equal(await page.inputValue('#opponent'), 'ghost');
+    await page.click('#chaseBest');
+    assert.ok(await page.isHidden('#chase'));
+    await page.selectOption('#opponent', 'steady');
+    await page.click('[data-page=ridesPage]');
+    await page.click('#rideDetail button:has-text("Delete")');
+    assert.equal(await page.locator('#historyList .ride').count(), 2, 'asks first');
+    await page.click('#rideDetail button:has-text("Tap again")');
+    assert.equal(await page.locator('#historyList .ride').count(), 1);
 
     await page.click('[data-page=settingsPage]');
     await page.uncheck('#speech');
