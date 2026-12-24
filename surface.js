@@ -1,9 +1,9 @@
 // The timber track, its fence, the stands, the infield floor and the landscape, drawn by the graphics chip
 // (WebGL 2). view3d.js adds the riders and people in the middle on top. Without WebGL it draws a plainer view
 // itself. The pictures used here are made by the scripts in tools/.
-import { LAP_M } from './sim.js?v=33';
-import * as mark from './markings.js?v=33';
-import { createRiders } from './rider.js?v=33';
+import { LAP_M } from './sim.js?v=34';
+import * as mark from './markings.js?v=34';
+import { createRiders } from './rider.js?v=34';
 
 const STEP_M = 0.25; // length of each piece of the track
 const PIECES = 16; // and how many across it: where the banking changes the boards twist, and big flat pieces would bend the lines
@@ -615,8 +615,8 @@ function create({ point, inner, sun, brands }) {
     };
     image.src = url;
   };
-  load(2, 'background.webp?v=33', 'landReady', false);
-  load(3, 'sprites.webp?v=33', 'spritesReady', true);
+  load(2, 'background.webp?v=34', 'landReady', false);
+  load(3, 'sprites.webp?v=34', 'spritesReady', true);
   return kit;
 }
 

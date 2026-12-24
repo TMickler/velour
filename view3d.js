@@ -1,9 +1,9 @@
 // Rider's-eye view of the 250 m track, drawn in perspective on a 2D canvas.
-import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=33';
-import * as mark from './markings.js?v=33';
-import { drawSky, drawAirship, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=33';
-import { drawSurface, drawRiders, whenPictureLoads } from './surface.js?v=33';
-import { placeRider } from './rider.js?v=33';
+import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=34';
+import * as mark from './markings.js?v=34';
+import { drawSky, drawAirship, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=34';
+import { drawSurface, drawRiders, whenPictureLoads } from './surface.js?v=34';
+import { placeRider } from './rider.js?v=34';
 
 const INNER = -0.5; // metres right of the rider's line: the inner edge of the track
 const OUTER = INNER + mark.TRACK_WIDTH; // the top of the banking
@@ -57,7 +57,7 @@ export function surfacePoint(d, offset, lift = 0) {
 }
 
 function camera(d, width, height, offset) {
-  const eye = surfacePoint(d - 2, offset, 2.2); // just behind the handlebars
+  const eye = surfacePoint(d - 2, offset, 1.5); // level with the other riders' heads
   const look = surfacePoint(d + 9, offset + 0.1, 0.5);
   const dx = look.x - eye.x;
   const dy = look.y - eye.y;
@@ -231,7 +231,7 @@ function drawRival(g, at, colour, tilt, crank) {
 
 // Your own handlebars and hands: a picture rendered by tools/cockpit.py.
 const cockpit = typeof Image === 'undefined' ? null : new Image();
-if (cockpit) cockpit.src = 'cockpit.webp?v=33';
+if (cockpit) cockpit.src = 'cockpit.webp?v=34';
 export const onCockpit = (redraw) => {
   cockpit?.addEventListener('load', redraw);
   whenPictureLoads(redraw);
@@ -246,7 +246,7 @@ function drawBike(g, width, height, d, tilt) {
   g.save();
   g.translate(width / 2, height + u * 0.12); // pivot below the screen, like the tyre contact
   g.rotate(tilt + 0.005 * Math.sin((d * 2 * Math.PI) / M_PER_TURN)); // and rocking a little with each stroke
-  g.drawImage(cockpit, -w / 2, -u * 0.12 - h * 0.72, w, h);
+  g.drawImage(cockpit, -w / 2, -u * 0.12 - h * 0.54, w, h);
   g.restore();
 }
 
