@@ -28,6 +28,21 @@ const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascrip
       // Test machines have no graphics chip, which the app turns down unless told otherwise.
       if (webgl) await page.addInitScript(() => { window.velourSoftwareTrack = true; });
       await page.goto(`http://localhost:${server.address().port}/`);
+      // A rider close ahead shows up in their own colour, whichever way the view is drawn.
+      const kit = await page.evaluate(async () => {
+        const { drawRiderView } = await import('./view3d.js');
+        const canvas = Object.assign(document.createElement('canvas'), { width: 800, height: 520 });
+        const g = canvas.getContext('2d');
+        const strong = (riders) => {
+          drawRiderView(g, 800, 520, 10, { riders });
+          const { data } = g.getImageData(300, 180, 200, 170);
+          let count = 0;
+          for (let i = 0; i < data.length; i += 4) if (data[i] > 90 && data[i + 2] > 90 && data[i + 1] < 0.6 * Math.min(data[i], data[i + 2])) count += 1;
+          return count;
+        };
+        return [strong([]), strong([{ d: 14, offset: 0.4, colour: '#ff00ff' }])];
+      });
+      assert.ok(kit[1] > kit[0] + 300, `the rider ahead is drawn: ${kit}`);
       const seen = await page.evaluate(async () => {
         const { drawRiderView } = await import('./view3d.js');
         const canvas = document.getElementById('c');

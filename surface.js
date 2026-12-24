@@ -1,8 +1,9 @@
 // The timber track, its fence, the stands, the infield floor and the landscape, drawn by the graphics chip
 // (WebGL 2). view3d.js adds the riders and people in the middle on top. Without WebGL it draws a plainer view
 // itself. The pictures used here are made by the scripts in tools/.
-import { LAP_M } from './sim.js?v=32';
-import * as mark from './markings.js?v=32';
+import { LAP_M } from './sim.js?v=33';
+import * as mark from './markings.js?v=33';
+import { createRiders } from './rider.js?v=33';
 
 const STEP_M = 0.25; // length of each piece of the track
 const PIECES = 16; // and how many across it: where the banking changes the boards twist, and big flat pieces would bend the lines
@@ -256,12 +257,12 @@ void main() {
     c = mix(c, R.z > 0.0 ? sky(R) : under * 0.8, 0.38);
     c += SUNLIGHT * pow(max(dot(R, uSun), 0.0), 40.0) * 1.2;
   } else if (kind > 5.5) { // seats, in blocks of colour
-    float n = floor(vWhere.x / ${SEAT_M.toFixed(2)});
+    float n = floor(vWhere.x / ${SEAT_M.toFixed(2)}), row = floor(vWhere.y + 0.5);
     float x = abs(fract(vWhere.x / ${SEAT_M.toFixed(2)}) - 0.5) * 2.0;
     float w = fwidth(vWhere.x) / ${SEAT_M.toFixed(2)} * 2.0;
     float gap = smoothstep(0.86 - w, 0.86 + w, x) * clamp(0.25 / w, 0.25, 1.0);
-    float pick = hash(vec2(floor(n / 10.0), vWhere.y));
-    float odd = mix(hash(vec2(n, vWhere.y + 5.0)), 0.5, smoothstep(0.3, 1.0, w)); // too small to tell apart far off
+    float pick = hash(vec2(floor(n / 10.0), row));
+    float odd = mix(hash(vec2(n, row + 5.0)), 0.5, smoothstep(0.3, 1.0, w)); // too small to tell apart far off
     vec3 seat = pick < 0.40 ? vec3(0.82, 0.56, 0.03) : pick < 0.70 ? vec3(0.03, 0.30, 0.13) : vec3(0.04, 0.16, 0.46);
     if (odd > 0.90) seat = vec3(0.75);
     c = mix(seat * (0.90 + 0.2 * odd), vec3(0.05), gap) * (SUNLIGHT * max(dot(N, uSun), 0.0) + SKYLIGHT * (0.55 + 0.45 * N.z));
@@ -528,6 +529,21 @@ function boardArt(brands) {
   return canvas;
 }
 
+function compile(gl, vertex, fragment) {
+  const program = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  if (gl.getProgramParameter(program, gl.LINK_STATUS)) return program;
+  const why = gl.getAttachedShaders(program).map((s) => gl.getShaderInfoLog(s)).join(' ');
+  console.warn(`Shader failed, using the plain view: ${why}`);
+  return null;
+}
+
 const PARTS = ['land', 'floor', 'solid', 'people', 'glass']; // in the order they are drawn
 
 function create({ point, inner, sun, brands }) {
@@ -541,19 +557,8 @@ function create({ point, inner, sun, brands }) {
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     return null;
   }
-  const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    gl.attachShader(program, shader);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    const why = gl.getAttachedShaders(program).map((s) => gl.getShaderInfoLog(s)).join(' ');
-    console.warn(`Track shader failed, using the plain track: ${why}`);
-    return null;
-  }
+  const program = compile(gl, VERTEX, FRAGMENT);
+  if (!program) return null;
   gl.useProgram(program);
   const mesh = buildMesh(point, inner);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -579,7 +584,9 @@ function create({ point, inner, sun, brands }) {
   PARTS.reduce((n, name) => ((mesh.start[name] = n), n + mesh[name].length), 0);
   gl.uniform1i(uniform('uLand'), 2);
   gl.uniform1i(uniform('uSprites'), 3);
-  const kit = { canvas, gl, mesh, landReady: false, spritesReady: false };
+  const drawRiders = createRiders(gl, { compile: (v, f) => compile(gl, v, f), upload, sun, noiseUnit: 1, printUnit: 4 });
+  if (!drawRiders) return null;
+  const kit = { canvas, gl, mesh, program, drawRiders, landReady: false, spritesReady: false };
   for (const name of ['uView', 'uEye', 'uShadow', 'uTime', 'uLook', 'uAhead', 'uLean', 'uLandReady']) kit[name] = uniform(name);
   // The pictures arrive a moment later; until then there is a plain sky and an empty stand.
   const load = (unit_, url, ready, mips) => {
@@ -608,8 +615,8 @@ function create({ point, inner, sun, brands }) {
     };
     image.src = url;
   };
-  load(2, 'background.webp?v=32', 'landReady', false);
-  load(3, 'sprites.webp?v=32', 'spritesReady', true);
+  load(2, 'background.webp?v=33', 'landReady', false);
+  load(3, 'sprites.webp?v=33', 'spritesReady', true);
   return kit;
 }
 
@@ -621,7 +628,7 @@ const SAMPLE = 45;
 let quality = 1;
 let previous = 0;
 let gaps = [];
-export const stats = { quality: 1, fps: 0, ready: false, pictures: 0 };
+export const stats = { quality: 1, fps: 0, ready: false, pictures: 0, plain: '' }; // plain: why the detailed view is not used
 let onPicture = () => {};
 export const whenPictureLoads = (redraw) => (onPicture = redraw); // so a view that is standing still is drawn again
 function keepUp() {
@@ -633,7 +640,10 @@ function keepUp() {
   if (gaps.length < SAMPLE) return;
   const typical = gaps.sort((a, b) => a - b)[SAMPLE >> 1]; // the middle one, so a single hiccup does not count
   gaps = [];
-  if (typical > HOPELESS_MS && quality <= LOWEST) made = null; // the plain track from here on
+  if (typical > HOPELESS_MS && quality <= LOWEST) {
+    made = null; // the plain track from here on
+    stats.plain = `the detailed one only managed ${Math.round(1000 / typical)} a second`;
+  }
   if (typical > SLOW_MS) quality = Math.max(LOWEST, quality * 0.85);
   Object.assign(stats, { quality, fps: Math.round(1000 / typical) });
 }
@@ -644,7 +654,10 @@ let made; // undefined until first asked for, null if this device cannot do it
 // `shadows`: [{ s, up }] for everyone riding, metres round the lap and up the track.
 export function drawSurface(setup, view, shadows, density) {
   if (typeof document === 'undefined') return null;
-  if (made === undefined) made = create(setup);
+  if (made === undefined) {
+    made = create(setup);
+    if (!made) stats.plain = 'no graphics chip available';
+  }
   if (!made || made.gl.isContextLost()) return null;
   keepUp();
   if (!made) return null;
@@ -653,10 +666,13 @@ export function drawSurface(setup, view, shadows, density) {
   const w = Math.max(1, Math.round(view.width * scale));
   const h = Math.max(1, Math.round(view.height * scale));
   if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+  gl.useProgram(made.program);
+  gl.disable(gl.SCISSOR_TEST);
   gl.viewport(0, 0, w, h);
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.uniformMatrix4fv(made.uView, false, viewMatrix(view));
+  made.matrix = viewMatrix(view);
+  gl.uniformMatrix4fv(made.uView, false, made.matrix);
   gl.uniform3f(made.uEye, view.eye.x, view.eye.y, view.eye.z);
   const list = new Float32Array(MAX_SHADOWS * 3);
   shadows.slice(0, MAX_SHADOWS).forEach(({ s, up }, i) => list.set([((s % LAP_M) + LAP_M) % LAP_M, up, 1], i * 3));
@@ -688,4 +704,34 @@ export function drawSurface(setup, view, shadows, density) {
   gl.depthMask(true);
   stats.ready = true;
   return canvas;
+}
+
+// Draw riders on their own, over nothing, as seen by the view last given to drawSurface. Returns the picture and
+// the part of it they cover, as fractions of the view, or null if they are out of sight.
+export function drawRiders(view, riders, metresPerTurn) {
+  const { canvas, gl, matrix: m, drawRiders: draw } = made;
+  let [x0, y0, x1, y1] = [1, 1, -1, -1];
+  for (const { model } of riders) {
+    for (let i = 0; i < 8; i += 1) {
+      const p = [i & 1 ? 0.95 : -0.75, i & 2 ? 0.30 : -0.30, i & 4 ? 1.60 : -0.02];
+      const q = [0, 1, 2].map((k) => model[k] * p[0] + model[k + 4] * p[1] + model[k + 8] * p[2] + model[k + 12]);
+      const clip = [0, 1, 3].map((k) => m[k] * q[0] + m[k + 4] * q[1] + m[k + 8] * q[2] + m[k + 12]);
+      if (clip[2] < 0.3) [x0, y0, x1, y1] = [-1, -1, 1, 1]; // so close that part of it is behind you
+      else [x0, y0, x1, y1] = [Math.min(x0, clip[0] / clip[2]), Math.min(y0, clip[1] / clip[2]), Math.max(x1, clip[0] / clip[2]), Math.max(y1, clip[1] / clip[2])];
+    }
+  }
+  const { width, height } = canvas;
+  const left = Math.max(0, Math.floor(((x0 + 1) / 2) * width));
+  const right = Math.min(width, Math.ceil(((x1 + 1) / 2) * width));
+  const low = Math.max(0, Math.floor(((y0 + 1) / 2) * height));
+  const high = Math.min(height, Math.ceil(((y1 + 1) / 2) * height));
+  if (right <= left || high <= low) return null;
+  gl.enable(gl.SCISSOR_TEST);
+  gl.scissor(left, low, right - left, high - low);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.disable(gl.BLEND);
+  draw(m, view.eye, riders, metresPerTurn);
+  return { canvas, x: left, y: height - high, w: right - left, h: high - low };
 }

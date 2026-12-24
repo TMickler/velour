@@ -1,15 +1,15 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=32';
-import * as trainer from './control.js?v=32';
-import { getFtp } from './ftp.js?v=32';
-import * as mark from './markings.js?v=32';
-import { drawRiderView, onCockpit } from './view3d.js?v=32';
-import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=32';
-import { addEntry, seedHistory } from './history.js?v=32';
-import * as pack from './field.js?v=32';
-import * as sound from './sound.js?v=32';
-import { stats as picture } from './surface.js?v=32';
-import * as ending from './finish.js?v=32';
+import * as sim from './sim.js?v=33';
+import * as trainer from './control.js?v=33';
+import { getFtp } from './ftp.js?v=33';
+import * as mark from './markings.js?v=33';
+import { drawRiderView, onCockpit } from './view3d.js?v=33';
+import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=33';
+import { addEntry, seedHistory } from './history.js?v=33';
+import * as pack from './field.js?v=33';
+import * as sound from './sound.js?v=33';
+import { stats as picture } from './surface.js?v=33';
+import * as ending from './finish.js?v=33';
 
 const BOARD_EARLY_M = 50; // how far before the line the coach's lap board changes
 
@@ -358,7 +358,8 @@ function noteWheel(record) {
 }
 
 function finish() {
-  if (picture.fps) $('pictureStats').textContent = `${picture.fps} a second at ${Math.round(picture.quality * 100)}% sharpness`;
+  if (picture.plain) $('pictureStats').textContent = `plain view (${picture.plain})`;
+  else if (picture.fps) $('pictureStats').textContent = `${picture.fps} a second at ${Math.round(picture.quality * 100)}% sharpness`;
   setRunning(false);
   setPhase('done');
   sound.cheer();
