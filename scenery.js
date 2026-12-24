@@ -150,7 +150,7 @@ const SHIRTS = ['#e4572e', '#f3a712', '#3b8ea5', '#f1f1f1', '#7b4ea3', '#3f9b5c'
 export function drawStand(g, project, rail, from, to, crowd) {
   const rows = 2; // low stands leave room for the sky
   const face = (out, low, high, colour) =>
-    polygon(g, [rail(from, out, low), rail(to, out, low), rail(to, out, high), rail(from, out, high)].map(project), colour);
+    polygon(g, [rail(from, out, low), rail(to + 0.06, out, low), rail(to + 0.06, out, high), rail(from, out, high)].map(project), colour);
   face(1.2 + rows * 1.1, -1, rows * 0.7 + 0.7, '#566274'); // back wall
   face(1.2 + rows * 1.1, rows * 0.7 + 0.7, rows * 0.7 + 0.95, '#e8ecf2');
   for (let row = rows - 1; row >= 0; row -= 1) {

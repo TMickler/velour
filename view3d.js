@@ -1,7 +1,8 @@
 // Rider's-eye view of the 250 m track, drawn in perspective on a 2D canvas.
-import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=30';
-import * as mark from './markings.js?v=30';
-import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=30';
+import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=31';
+import * as mark from './markings.js?v=31';
+import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=31';
+import { drawSurface } from './surface.js?v=31';
 
 const INNER = -0.5; // metres right of the rider's line: the inner edge of the track
 const OUTER = INNER + mark.TRACK_WIDTH; // the top of the banking
@@ -72,7 +73,7 @@ function camera(d, width, height, offset) {
     const side = -rx * fy + ry * fx;
     return { x: width / 2 + (focal * side) / depth, y: horizon - (focal * (p.z - eye.z)) / depth, scale: focal / depth, depth };
   };
-  return { project, eye, horizon, focal, heading: Math.atan2(fy, fx) };
+  return { project, eye, fx, fy, horizon, focal, heading: Math.atan2(fy, fx) };
 }
 
 function quad(g, points, colour) {
@@ -228,14 +229,14 @@ function drawRival(g, at, colour, tilt, crank) {
 
 // Your own handlebars and hands: a picture rendered by tools/cockpit.py.
 const cockpit = typeof Image === 'undefined' ? null : new Image();
-if (cockpit) cockpit.src = 'cockpit.webp?v=30';
+if (cockpit) cockpit.src = 'cockpit.webp?v=31';
 export const onCockpit = (redraw) => cockpit?.addEventListener('load', redraw);
 const M_PER_TURN = 7; // metres ridden per turn of the pedals, near enough
 
 function drawBike(g, width, height, d, tilt) {
   if (!cockpit?.naturalWidth) return;
   const u = Math.min(width, height * 1.5);
-  const w = u * 0.94;
+  const w = u * 0.94 * 1.35; // wider than the view, so the arms run off the sides
   const h = (w * cockpit.naturalHeight) / cockpit.naturalWidth;
   g.save();
   g.translate(width / 2, height + u * 0.12); // pivot below the screen, like the tyre contact
@@ -247,7 +248,7 @@ function drawBike(g, width, height, d, tilt) {
 // Distances are metres ridden since the start; offsets are metres up the track from the racing line.
 // `riders`: [{ d, offset, colour }]. `label`: { text, colour } shown at the top, or null.
 export function drawRiderView(g, width, height, d, { riders = [], label = null, lapsToGo = 8, offset = 0.4 } = {}) {
-  const { project, eye, horizon, focal, heading } = camera(d, width, height, offset);
+  const { project, eye, fx, fy, horizon, focal, heading } = camera(d, width, height, offset);
   // A rider's head tips with the bike, so much of the banking reads as a tilted horizon.
   const lean = bankAt(d) * 0.55;
 
@@ -274,21 +275,18 @@ export function drawRiderView(g, width, height, d, { riders = [], label = null, 
   };
   const scene = []; // { far, draw }, painted from the farthest to the nearest
   const add = (p, draw) => scene.push({ far: Math.hypot(p.x - eye.x, p.y - eye.y), draw });
-  for (const item of infieldItems(lapsToGo)) add(item, () => drawItem(g, project, item));
+  const drawOther = (rider) => {
+    const at = project(surfacePoint(rider.d, rider.offset));
+    // The world is already tipped by `lean`, so take that off to set the angle seen on screen.
+    if (at) drawRival(g, at, rider.colour, -Math.max(0, turning(rider.d)) * RIVAL_LEAN - lean, rider.d * 1.5);
+  };
 
-  // The rest of the lap, in less detail: it is what you see across the middle.
-  for (let s = first + ahead + step; s < first + LAP_M; s += 5) {
-    const end = Math.min(s + 5, first + LAP_M);
-    add(surfacePoint((s + end) / 2, 3), () => {
-      const patch = (from, to, colour) =>
-        quad(g, [surfacePoint(s, from), surfacePoint(end, from), surfacePoint(end, to), surfacePoint(s, to)].map(project), colour);
-      drawStand(g, project, rail, s, end, false);
-      patch(INNER - mark.BAND_WIDTH, INNER, mark.COLOURS.band);
-      patch(INNER, OUTER, shade(mark.COLOURS.timber, light(s)));
-      patch(INNER + mark.LINES[2].at, INNER + mark.LINES[2].at + 0.12, mark.LINES[2].colour);
-      quad(g, [surfacePoint(s, OUTER), surfacePoint(end, OUTER), surfacePoint(end, OUTER, 0.9), surfacePoint(s, OUTER, 0.9)].map(project), '#8d96a3');
-    });
-  }
+  const surface = drawSurface(
+    { point: surfacePoint, inner: INNER, sun: SUN_DIR, brands: BOARDS },
+    { eye, fx, fy, focal, horizon, width, height, lean },
+    [{ d: d - 0.9, offset }, ...riders].map((r) => ({ s: r.d - 0.4, up: r.offset - INNER })),
+    globalThis.devicePixelRatio || 1,
+  );
 
   const nearSegment = (s) => {
     const patch = (near, far, from, to, colour) =>
@@ -326,22 +324,62 @@ export function drawRiderView(g, width, height, d, { riders = [], label = null, 
     // Riders behind or alongside you are out of sight until they are past your front wheel.
     for (const rider of riders) {
       if (rider.d <= d + 0.6 || rider.d < s || rider.d >= s + step) continue;
-      const at = project(surfacePoint(rider.d, rider.offset));
-      if (!at) continue;
       // A soft shadow on the boards, cast towards the infield.
       patch(rider.d - 1.2, rider.d + 0.5, rider.offset - 0.55, rider.offset + 0.1, 'rgba(40, 24, 8, 0.22)');
-      // The world is already tipped by `lean`, so take that off to set the angle seen on screen.
-      const tilt = -Math.max(0, turning(rider.d)) * RIVAL_LEAN - lean;
-      drawRival(g, at, rider.colour, tilt, rider.d * 1.5);
+      drawOther(rider);
     }
   };
-  for (let s = first + ahead; s >= first; s -= step) add(surfacePoint(s + step / 2, 3), () => nearSegment(s));
+  const paint = () => {
+    scene.sort((a, b) => b.far - a.far);
+    for (const thing of scene.splice(0)) thing.draw();
+  };
   // Bleachers are sorted by their back rows, so the fence and boards sit in front of them.
-  for (let s = Math.floor((first + ahead) / 4) * 4; s >= first; s -= 4) {
-    add(rail(s + 2, 6, 0), () => drawStand(g, project, rail, s, s + 4, true));
+  const nearStands = () => {
+    for (let s = Math.floor((first + ahead) / 4) * 4; s >= first; s -= 4) {
+      add(rail(s + 2, 6, 0), () => drawStand(g, project, rail, s, s + 4, true));
+    }
+  };
+  const people = () => {
+    for (const item of infieldItems(lapsToGo)) add(item, () => drawItem(g, project, item));
+  };
+
+  if (surface) {
+    // The stands stand behind the fence, and everyone else is in front of the track they are on.
+    for (let s = first + ahead + step; s < first + LAP_M; s += 5) {
+      const end = Math.min(s + 5, first + LAP_M);
+      add(surfacePoint((s + end) / 2, 3), () => drawStand(g, project, rail, s, end, false));
+    }
+    nearStands();
+    paint();
+    g.save();
+    g.translate(width / 2, height / 2);
+    g.rotate(-lean); // the picture is already tipped
+    g.drawImage(surface, -width / 2, -height / 2, width, height);
+    g.restore();
+    people();
+    for (const rider of riders) {
+      if (rider.d > d + 0.6 && rider.d < first + ahead) add(surfacePoint(rider.d, rider.offset), () => drawOther(rider));
+    }
+    paint();
+  } else {
+    people();
+    // The rest of the lap, in less detail: it is what you see across the middle.
+    for (let s = first + ahead + step; s < first + LAP_M; s += 5) {
+      const end = Math.min(s + 5, first + LAP_M);
+      add(surfacePoint((s + end) / 2, 3), () => {
+        const patch = (from, to, colour) =>
+          quad(g, [surfacePoint(s, from), surfacePoint(end, from), surfacePoint(end, to), surfacePoint(s, to)].map(project), colour);
+        drawStand(g, project, rail, s, end, false);
+        patch(INNER - mark.BAND_WIDTH, INNER, mark.COLOURS.band);
+        patch(INNER, OUTER, shade(mark.COLOURS.timber, light(s)));
+        patch(INNER + mark.LINES[2].at, INNER + mark.LINES[2].at + 0.12, mark.LINES[2].colour);
+        quad(g, [surfacePoint(s, OUTER), surfacePoint(end, OUTER), surfacePoint(end, OUTER, 0.9), surfacePoint(s, OUTER, 0.9)].map(project), '#8d96a3');
+      });
+    }
+    for (let s = first + ahead; s >= first; s -= step) add(surfacePoint(s + step / 2, 3), () => nearSegment(s));
+    nearStands();
+    paint();
   }
-  scene.sort((a, b) => b.far - a.far);
-  for (const thing of scene) thing.draw();
   g.restore();
   // Darker corners pull the eye to the track ahead.
   const vignette = g.createRadialGradient(width / 2, height * 0.45, height * 0.35, width / 2, height * 0.45, Math.hypot(width, height) * 0.62);

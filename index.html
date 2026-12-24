@@ -40,7 +40,7 @@
   </script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=30">
+  <link rel="stylesheet" href="style.css?v=31">
 </head>
 <body data-phase="setup">
   <div id="crash" role="alert" hidden></div>
@@ -284,20 +284,20 @@
     <pre id="launches"></pre>
     <details>
       <summary>Diagnostics</summary>
-      <p>Packets received: <span id="packets">0</span><br>Trainer wheel: <span id="wheelSpeed">--</span><br>Last race: <span id="wheelRace">none yet</span><br>Last packet: <code id="raw">none</code></p>
+      <p>Packets received: <span id="packets">0</span><br>Trainer wheel: <span id="wheelSpeed">--</span><br>Track picture: <span id="pictureStats">not measured yet</span><br>Last race: <span id="wheelRace">none yet</span><br>Last packet: <code id="raw">none</code></p>
       <pre id="log"></pre>
     </details>
   </main>
 
-  <script type="module" src="ride.js?v=30"></script>
-  <script type="module" src="app.js?v=30"></script>
-  <script type="module" src="intervals.js?v=30"></script>
-  <script type="module" src="progress.js?v=30"></script>
-  <script type="module" src="cardio.js?v=30"></script>
-  <script type="module" src="backup.js?v=30"></script>
-  <script type="module" src="training.js?v=30"></script>
-  <script type="module" src="update.js?v=30"></script>
-  <script type="module" src="launches.js?v=30"></script>
+  <script type="module" src="ride.js?v=31"></script>
+  <script type="module" src="app.js?v=31"></script>
+  <script type="module" src="intervals.js?v=31"></script>
+  <script type="module" src="progress.js?v=31"></script>
+  <script type="module" src="cardio.js?v=31"></script>
+  <script type="module" src="backup.js?v=31"></script>
+  <script type="module" src="training.js?v=31"></script>
+  <script type="module" src="update.js?v=31"></script>
+  <script type="module" src="launches.js?v=31"></script>
   <script>
     // Remove the offline worker earlier versions installed (see sw.js). Only ours: other apps share this origin.
     navigator.serviceWorker?.getRegistration().then((r) => {

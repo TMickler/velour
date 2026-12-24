@@ -1,0 +1,497 @@
+// The timber track, its safety fence and the infield floor, drawn by the graphics chip (WebGL 2).
+// view3d.js lays the picture over the sky and stands, then adds riders and people on top. Without WebGL it
+// draws a plainer track itself.
+import { LAP_M } from './sim.js?v=31';
+import * as mark from './markings.js?v=31';
+
+const STEP_M = 0.25; // length of each piece of the track
+const PIECES = 16; // and how many across it: where the banking changes the boards twist, and big flat pieces would bend the lines
+const BOARD_H = 0.6; // printed boards along the foot of the fence
+const GLASS_H = 0.97; // clear panels above them
+const RAIL_R = 0.034;
+const POST_EVERY_M = 2.5;
+const MAX_SHADOWS = 8;
+const MAX_PIXELS = 2.2e6; // enough to look sharp; more only costs battery
+const BAND = mark.BAND_WIDTH;
+const WIDE = mark.TRACK_WIDTH;
+
+const VERTEX = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aAlong;
+layout(location=2) in vec3 aOut;
+layout(location=3) in vec3 aNormal;
+layout(location=4) in vec3 aWhere; // metres round the lap, metres up (or fence height), kind
+uniform mat4 uView;
+out vec3 vPos, vAlong, vOut, vNormal, vWhere;
+void main() {
+  vPos = aPos; vAlong = aAlong; vOut = aOut; vNormal = aNormal; vWhere = aWhere;
+  gl_Position = uView * vec4(aPos, 1.0);
+}`;
+
+const FRAGMENT = `#version 300 es
+precision highp float;
+in vec3 vPos, vAlong, vOut, vNormal, vWhere;
+uniform vec3 uEye, uSun;
+uniform vec3 uShadow[${MAX_SHADOWS}]; // riders: metres round, metres up, 1 if used
+uniform sampler2D uBoards, uNoise;
+out vec4 colour;
+
+const float LAP = ${LAP_M.toFixed(1)};
+const float WIDE = ${WIDE.toFixed(2)};
+const vec3 SUNLIGHT = vec3(1.0, 0.93, 0.80) * 1.55;
+const vec3 SKYLIGHT = vec3(0.60, 0.61, 0.64) * 0.92;
+
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
+// 1 inside [from, from + width], with edges as soft as one pixel.
+float stripe(float x, float from, float width) {
+  float w = max(fwidth(x), 1e-4);
+  return clamp((x - from) / w + 0.5, 0.0, 1.0) * clamp((from + width - x) / w + 0.5, 0.0, 1.0);
+}
+// Shortest way round the lap from b to a.
+float round_(float a, float b) { return mod(a - b + LAP * 0.5, LAP) - LAP * 0.5; }
+
+vec3 sky(vec3 r) {
+  float up = clamp(r.z, 0.0, 1.0);
+  return mix(vec3(0.62, 0.76, 0.92), vec3(0.10, 0.27, 0.62), pow(up, 0.6));
+}
+vec3 board(float s, float h, float blur) {
+  return lin(textureLod(uBoards, vec2(s / 31.25, 1.0 - h / ${BOARD_H.toFixed(2)}), blur).rgb);
+}
+// How much of the sun gets past a wall of height \`tall\`, \`away\` metres outwards.
+float past(float away, float tall, vec3 out_, float drop) {
+  float k = dot(uSun, out_);
+  if (k <= 0.02) return 1.0;
+  float t = away / k;
+  float h = uSun.z * t - drop;
+  return smoothstep(tall - 0.05 - 0.03 * t, tall + 0.05 + 0.03 * t, h);
+}
+
+vec3 timber(vec3 p, vec3 V, out float gloss, out vec3 bump) {
+  float s = vWhere.x, v = vWhere.y;
+  // Strips of pine 45 mm wide and about 4 m long, laid end to end.
+  float across = v / 0.045;
+  float strip = floor(across);
+  float fine = fwidth(across);
+  float shift = hash(vec2(strip, 3.0)) * 4.0;
+  float run = (s + shift) / 4.0;
+  float piece = floor(run);
+  float near = 1.0 - smoothstep(0.35, 1.1, fine); // strips blend together once they are thinner than a pixel
+  float tone = mix(0.5, hash(vec2(strip, piece)), near);
+  float warm = mix(0.5, hash(vec2(piece, strip + 9.0)), near);
+  float grain = texture(uNoise, vec2(s * 0.10 + strip * 0.37, v * 5.5)).r - 0.5;
+  float figure = texture(uNoise, vec2(s * 0.35 + strip * 0.71, v * 14.0 + strip * 0.13)).g - 0.5;
+  float broad = texture(uNoise, vec2(s * 0.011, v * 0.09)).b - 0.5;
+  vec3 wood = mix(vec3(0.60, 0.345, 0.135), vec3(0.80, 0.545, 0.265), tone * 0.50 + 0.25);
+  wood *= mix(vec3(1.04, 0.98, 0.90), vec3(0.98, 1.01, 1.06), warm);
+  wood *= 1.0 + grain * 0.30 * (0.35 + 0.65 * near) + figure * 0.24 * near + broad * 0.20;
+  // Gaps between strips, end joints, and a pair of nails wherever a strip crosses a joist.
+  float cell = fract(across);
+  float edge = min(cell, 1.0 - cell);
+  float gap = (1.0 - smoothstep(0.02, 0.02 + max(fine, 0.03), edge)) * near;
+  float ends = abs(fract(run + 0.5) - 0.5) * 4.0;
+  float px = fwidth(s);
+  float joint = (1.0 - smoothstep(0.002, 0.003 + px, ends)) * near * clamp(0.02 / max(px, 0.004), 0.0, 1.0);
+  float joist = abs(fract(s / 0.5 + 0.5) - 0.5) * 0.5;
+  float nail = (1.0 - smoothstep(0.003, 0.004 + px, joist)) * (1.0 - smoothstep(0.10, 0.12 + fine, abs(cell - 0.5))) * (1.0 - smoothstep(0.12, 0.45, fine)) * clamp(0.01 / max(px, 0.003), 0.0, 1.0);
+  wood *= 1.0 - 0.24 * gap - 0.45 * joint - 0.4 * nail;
+  // Rubber laid down where everyone rides.
+  float lane = exp(-pow((v - 0.45) / 0.38, 2.0)) + 0.45 * exp(-pow((v - 1.5) / 0.7, 2.0));
+  float streak = texture(uNoise, vec2(s * 0.021, v * 3.1)).a;
+  wood *= 1.0 - lane * (0.05 + 0.24 * smoothstep(0.52, 0.80, streak));
+
+  // Paint: the blue band, the lines along the track and the lines across it.
+  float paint = 0.0;
+  vec3 ink = vec3(0.0);
+  float wear = 0.93 + 0.14 * figure + 0.12 * broad;
+  float blue = 1.0 - clamp(v / max(fwidth(v), 1e-4) + 0.5, 0.0, 1.0);
+  ink = lin(vec3(0.27, 0.66, 0.88)); paint = blue;
+  float m = stripe(v, ${mark.LINES[0].at.toFixed(2)}, 0.07); ink = mix(ink, vec3(0.012), m); paint = max(paint, m);
+  m = stripe(v, ${mark.LINES[1].at.toFixed(2)}, 0.07); ink = mix(ink, lin(vec3(0.82, 0.10, 0.10)), m); paint = max(paint, m);
+  m = stripe(v, ${mark.LINES[2].at.toFixed(2)}, 0.07); ink = mix(ink, lin(vec3(0.07, 0.29, 0.70)), m); paint = max(paint, m);
+  float on = step(0.0, v);
+  m = max(stripe(round_(s, ${mark.PURSUIT_AT_M[0].toFixed(1)}), -0.04, 0.08), stripe(round_(s, ${mark.PURSUIT_AT_M[1].toFixed(1)}), -0.04, 0.08)) * on * step(v, WIDE * 0.5);
+  ink = mix(ink, lin(vec3(0.82, 0.10, 0.10)), m); paint = max(paint, m);
+  m = stripe(round_(s, ${mark.TWO_HUNDRED_AT_M.toFixed(1)}), -0.04, 0.08) * on; ink = mix(ink, vec3(0.86), m); paint = max(paint, m);
+  m = stripe(round_(s, ${mark.FINISH_AT_M.toFixed(1)}), -0.36, 0.72) * on; ink = mix(ink, vec3(0.86), m); paint = max(paint, m);
+  m = stripe(round_(s, ${mark.FINISH_AT_M.toFixed(1)}), -0.025, 0.05) * on; ink = mix(ink, vec3(0.012), m); paint = max(paint, m);
+  wood = mix(wood, ink * wear * (1.0 - 0.09 * gap), paint * 0.97);
+
+  // Each strip sits at a very slightly different angle, which breaks up the shine.
+  bump = vOut * ((tone - 0.5) * 0.030 * near + (grain * 0.012)) + vAlong * ((warm - 0.5) * 0.012 * near);
+  gloss = (1.0 - 0.5 * gap) * (0.85 + 0.5 * broad) * (1.0 - 0.35 * lane);
+  return wood;
+}
+
+void main() {
+  vec3 V = normalize(uEye - vPos);
+  vec3 N = normalize(vNormal);
+  vec3 T = normalize(vAlong), O = normalize(vOut);
+  float kind = vWhere.z;
+  vec3 c;
+  float alpha = 1.0;
+
+  if (kind < 0.5) { // boards of the track
+    float gloss; vec3 bump;
+    vec3 wood = timber(vPos, V, gloss, bump);
+    float away = WIDE - vWhere.y;
+    float rise = away * O.z; // the foot of the fence is this much higher than here
+    vec3 level = normalize(vec3(O.xy, 0.0));
+    float flat_ = away * length(O.xy);
+    float sun = past(flat_, ${GLASS_H.toFixed(2)} * 0.62, level, rise) * past(flat_ + 3.4, 1.65, level, rise);
+    // Riders' shadows, thrown away from the sun across the boards.
+    vec2 throw_ = -vec2(dot(uSun, T), dot(uSun, O)) / max(dot(uSun, N), 0.25) * 1.45;
+    float dark = 0.0, touch = 0.0;
+    for (int i = 0; i < ${MAX_SHADOWS}; i++) {
+      if (uShadow[i].z < 0.5) continue;
+      vec2 from = vec2(round_(vWhere.x, uShadow[i].x), vWhere.y - uShadow[i].y);
+      if (abs(from.x) > 6.0) continue;
+      float k = clamp(dot(from, throw_) / dot(throw_, throw_), 0.0, 1.0);
+      vec2 q = (from - throw_ * k) / vec2(mix(0.80, 0.42, k), mix(0.07, 0.24, k));
+      dark = max(dark, 1.0 - smoothstep(0.55, 1.25 + 0.5 * k, length(q)));
+      touch = max(touch, 1.0 - smoothstep(0.2, 1.3, length(from / vec2(1.0, 0.22))));
+    }
+    sun *= 1.0 - 0.88 * dark;
+    float corner = 1.0 - 0.45 * exp(-away * 4.0); // dirt and shade at the foot of the fence
+    float lit = max(dot(N, uSun), 0.0) * sun;
+    c = wood * (SUNLIGHT * lit + SKYLIGHT * corner * (1.0 - 0.45 * touch));
+    // Lacquer: a soft mirror of the fence and the sky.
+    vec3 M = normalize(N + bump);
+    vec3 R = reflect(-V, M);
+    float facing = max(dot(M, V), 0.0);
+    float shine = (0.035 + 0.40 * pow(1.0 - facing, 5.0)) * gloss;
+    vec3 seen = sky(R);
+    float outward = dot(R, level);
+    if (outward > 0.02) {
+      float t = flat_ / outward;
+      float h = R.z * t - rise;
+      float soft = 0.05 + 0.05 * t;
+      vec3 stands = vec3(0.17, 0.20, 0.25);
+      float h2 = R.z * (flat_ + 2.0) / outward - rise;
+      seen = mix(stands, seen, smoothstep(1.6, 2.2, h2));
+      seen = mix(board(vWhere.x + dot(R, T) * t, clamp(h, 0.05, 0.55), 2.0 + 0.35 * t) * 0.85, seen, smoothstep(${BOARD_H.toFixed(2)} - soft, ${BOARD_H.toFixed(2)} + soft, h));
+    }
+    c = mix(c, seen, shine);
+    float glare = pow(max(dot(R, uSun), 0.0), 90.0) * 1.6 + pow(max(dot(R, uSun), 0.0), 10.0) * 0.10;
+    c += SUNLIGHT * glare * sun * gloss * (0.25 + 1.5 * shine);
+  } else if (kind < 1.5) { // printed boards
+    float h = vWhere.y;
+    vec3 print = lin(texture(uBoards, vec2(vWhere.x / 31.25, 1.0 - h / ${BOARD_H.toFixed(2)})).rgb);
+    float lit = max(dot(N, uSun), 0.0);
+    vec3 bounce = vec3(0.50, 0.34, 0.17) * 0.55 * exp(-h * 2.6); // light coming back up off the timber
+    c = print * (SUNLIGHT * lit * 0.9 + SKYLIGHT * 0.95 + bounce);
+    c *= 1.0 - 0.6 * exp(-h * 26.0);
+    float seam = abs(fract(vWhere.x / ${POST_EVERY_M.toFixed(2)} + 0.5) - 0.5) * ${POST_EVERY_M.toFixed(2)};
+    c *= 1.0 - 0.45 * (1.0 - smoothstep(0.004, 0.010 + fwidth(vWhere.x), seam)) * clamp(0.03 / fwidth(vWhere.x), 0.0, 1.0);
+    float trim = smoothstep(${BOARD_H.toFixed(2)} - 0.035, ${BOARD_H.toFixed(2)} - 0.03, h);
+    c = mix(c, vec3(0.62) * (SUNLIGHT * lit + SKYLIGHT), trim);
+    vec3 R = reflect(-V, N);
+    c = mix(c, sky(R) * 0.8, 0.02 + 0.25 * pow(1.0 - max(dot(N, V), 0.0), 5.0));
+  } else if (kind < 2.5) { // clear panels
+    vec3 R = reflect(-V, N);
+    float f = 0.05 + 0.55 * pow(1.0 - abs(dot(N, V)), 4.0);
+    float smear = texture(uNoise, vec2(vWhere.x * 0.13 + vWhere.y * 0.4, vWhere.y * 0.9)).b;
+    c = sky(vec3(R.xy, abs(R.z))) * 0.95 + SUNLIGHT * 0.05;
+    alpha = clamp(f + 0.05 + 0.10 * smoothstep(0.5, 0.75, smear), 0.0, 0.7);
+    float lip = smoothstep(${GLASS_H.toFixed(2)} - 0.05, ${GLASS_H.toFixed(2)}, vWhere.y);
+    alpha = max(alpha, lip * 0.35);
+  } else if (kind < 3.5) { // metal rail and posts
+    vec3 R = reflect(-V, N);
+    float lit = max(dot(N, uSun), 0.0);
+    vec3 under = vec3(0.40, 0.27, 0.14);
+    c = vec3(0.60, 0.62, 0.65) * (SUNLIGHT * lit * 0.55 + mix(under, SKYLIGHT, clamp(N.z * 0.5 + 0.5, 0.0, 1.0)) * 0.6);
+    c = mix(c, R.z > 0.0 ? sky(R) : under * 0.8, 0.38);
+    c += SUNLIGHT * pow(max(dot(R, uSun), 0.0), 40.0) * 1.2;
+  } else { // sealed concrete in the middle
+    vec2 p = vPos.xy;
+    float n = texture(uNoise, p * 0.045).b * 0.6 + texture(uNoise, p * 0.31).r * 0.4 - 0.5;
+    c = vec3(0.150, 0.175, 0.200) * (1.0 + 0.45 * n);
+    vec2 slab = abs(fract(p / 5.0 + 0.5) - 0.5) * 5.0;
+    vec2 w = fwidth(p);
+    c *= 1.0 - 0.35 * max((1.0 - smoothstep(0.01, 0.015 + w.x, slab.x)) * clamp(0.03 / w.x, 0.0, 1.0), (1.0 - smoothstep(0.01, 0.015 + w.y, slab.y)) * clamp(0.03 / w.y, 0.0, 1.0));
+    c *= SUNLIGHT * uSun.z * 0.9 + SKYLIGHT;
+    vec3 R = reflect(-V, N);
+    c = mix(c, sky(R), 0.02 + 0.30 * pow(1.0 - max(dot(N, V), 0.0), 5.0));
+  }
+  float haze = 1.0 - exp(-length(uEye - vPos) * 0.0016);
+  c = mix(c, vec3(0.60, 0.72, 0.86), haze);
+  c = c / (1.0 + max(c - 0.75, 0.0)); // roll off the brightest parts
+  colour = vec4(pow(c, vec3(1.0 / 2.2)) * alpha, alpha);
+}`;
+
+const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a) => {
+  const l = Math.hypot(...a) || 1;
+  return a.map((x) => x / l);
+};
+
+// Every corner of the track and fence, once round the lap. `point(d, offset, lift)` is view3d's surfacePoint.
+export function buildMesh(point, inner) {
+  const data = [];
+  const solid = [];
+  const glass = [];
+  const floor = [];
+  const at = (s, up, lift = 0) => {
+    const p = point(s, inner + up, lift);
+    return [p.x, p.y, p.z];
+  };
+  let count = 0;
+  const vertex = (pos, along, out, normal, where) => {
+    data.push(...pos, ...along, ...out, ...normal, ...where);
+    count += 1;
+    return count - 1;
+  };
+  const join = (list, a, b, c, d) => list.push(a, b, c, a, c, d);
+  const steps = Math.round(LAP_M / STEP_M);
+  const up = [0, 0, 1];
+  const RING = 8;
+  let last = null;
+  for (let i = 0; i <= steps; i += 1) {
+    const s = i * STEP_M;
+    const along = unit(minus(at(s + 0.5, 3), at(s - 0.5, 3)));
+    const out = unit(minus(at(s, WIDE), at(s, 0)));
+    let normal = unit(cross(along, out));
+    if (normal[2] < 0) normal = normal.map((x) => -x);
+    const level = unit([out[0], out[1], 0]);
+    const inward = level.map((x) => -x);
+    const foot = at(s, WIDE);
+    const raise = (h) => [foot[0], foot[1], foot[2] + h];
+    const here = {
+      track: Array.from({ length: PIECES + 1 }, (_, k) => -BAND + ((WIDE + BAND) * k) / PIECES).map((v) => vertex(at(s, v), along, out, normal, [s, v, 0])),
+      board: [0, BOARD_H].map((h) => vertex(raise(h), along, level, inward, [s, h, 1])),
+      glass: [BOARD_H, GLASS_H].map((h) => vertex(raise(h), along, level, inward, [s, h, 2])),
+      rail: Array.from({ length: RING }, (_, k) => {
+        const a = (2 * Math.PI * k) / RING;
+        const n = [inward[0] * Math.cos(a), inward[1] * Math.cos(a), Math.sin(a)];
+        const c = raise(GLASS_H + RAIL_R * 0.6);
+        return vertex(c.map((x, j) => x + n[j] * RAIL_R), along, level, n, [s, k, 3]);
+      }),
+      floor: vertex([at(s, -BAND)[0], at(s, -BAND)[1], -0.3], along, level, up, [s, 0, 4]),
+    };
+    if (last) {
+      for (let k = 0; k < PIECES; k += 1) join(solid, last.track[k], here.track[k], here.track[k + 1], last.track[k + 1]);
+      join(solid, last.board[0], here.board[0], here.board[1], last.board[1]);
+      join(glass, last.glass[0], here.glass[0], here.glass[1], last.glass[1]);
+      for (let k = 0; k < RING; k += 1) join(solid, last.rail[k], here.rail[k], here.rail[(k + 1) % RING], last.rail[(k + 1) % RING]);
+      const middle = vertex([0, 0, -0.3], along, level, up, [s, 0, 4]);
+      floor.push(last.floor, here.floor, middle);
+    }
+    last = here;
+    if (i < steps && Math.abs(s / POST_EVERY_M - Math.round(s / POST_EVERY_M)) < 1e-6) {
+      // A square post just behind the panels: the face towards the track and one to each side.
+      const half = 0.03;
+      const face = (dx1, dy1, dx2, dy2, n) => {
+        const corner = (dx, dy, h) => raise(h).map((x, j) => x + along[j] * dx + level[j] * dy);
+        const [a, b, c, d] = [[dx1, dy1, 0], [dx2, dy2, 0], [dx2, dy2, GLASS_H], [dx1, dy1, GLASS_H]].map((p) => vertex(corner(...p), along, level, n, [s, p[2], 3]));
+        join(solid, a, b, c, d);
+      };
+      face(-half, 0.012, half, 0.012, inward);
+      face(-half, 0.012, -half, 0.07, along.map((x) => -x));
+      face(half, 0.012, half, 0.07, along);
+    }
+  }
+  return { data: new Float32Array(data), solid, glass, floor };
+}
+
+// The same perspective as view3d's camera, tipped by `lean`, as a matrix for the graphics chip.
+export function viewMatrix({ eye, fx, fy, focal, horizon, width, height, lean }) {
+  const side = [-fy, fx, 0];
+  const ahead = [fx, fy, 0];
+  const dot = (a) => a[0] * eye.x + a[1] * eye.y + a[2] * eye.z;
+  // Screen position times depth, measured from the middle of the view, before leaning.
+  const right = [...side.map((x) => x * focal), -dot(side) * focal];
+  const down = [0, 1, 2].map((i) => (i === 2 ? -focal : 0) + (horizon - height / 2) * ahead[i]);
+  down.push(focal * eye.z - (horizon - height / 2) * dot(ahead));
+  const depth = [...ahead, -dot(ahead)];
+  const c = Math.cos(lean);
+  const n = Math.sin(lean);
+  const x = right.map((r, i) => ((r * c - down[i] * n) * 2) / width);
+  const y = right.map((r, i) => (-(r * n + down[i] * c) * 2) / height);
+  const near = 0.3;
+  const far = 400;
+  const z = depth.map((v, i) => (v * (far + near)) / (far - near) - (i === 3 ? (2 * far * near) / (far - near) : 0));
+  const m = new Float32Array(16);
+  [x, y, z, depth].forEach((row, r) => row.forEach((v, col) => (m[col * 4 + r] = v)));
+  return m;
+}
+
+function noiseTexture(gl) {
+  // Smooth random blotches in four channels, tiling at the edges.
+  const n = 256;
+  const pixels = new Uint8Array(n * n * 4);
+  let seed = 7;
+  const rand = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
+  for (let c = 0; c < 4; c += 1) {
+    const sum = new Float32Array(n * n);
+    let total = 0;
+    for (let cells = c === 2 ? 8 : 32, weight = 1; cells <= 128; cells *= 2, weight *= 0.6) {
+      const grid = Float32Array.from({ length: cells * cells }, rand);
+      const k = cells / n;
+      for (let y = 0; y < n; y += 1) {
+        for (let x = 0; x < n; x += 1) {
+          const gx = x * k;
+          const gy = y * k;
+          const x0 = Math.floor(gx);
+          const y0 = Math.floor(gy);
+          const ease = (t) => t * t * (3 - 2 * t);
+          const tx = ease(gx - x0);
+          const ty = ease(gy - y0);
+          const v = (a, b) => grid[(b % cells) * cells + (a % cells)];
+          sum[y * n + x] += weight * ((v(x0, y0) * (1 - tx) + v(x0 + 1, y0) * tx) * (1 - ty) + (v(x0, y0 + 1) * (1 - tx) + v(x0 + 1, y0 + 1) * tx) * ty);
+        }
+      }
+      total += weight;
+    }
+    for (let i = 0; i < n * n; i += 1) pixels[i * 4 + c] = Math.min(255, Math.max(0, ((sum[i] / total - 0.5) * 1.7 + 0.5) * 255));
+  }
+  return upload(gl, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels));
+}
+
+function upload(gl, fill) {
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  fill();
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  const sharp = gl.getExtension('EXT_texture_filter_anisotropic');
+  if (sharp) gl.texParameterf(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sharp.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  return texture;
+}
+
+// Printed boards, five to a run. Read from the track they go right to left, so they are painted mirrored.
+function boardArt(brands) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 4096;
+  canvas.height = 80;
+  const g = canvas.getContext('2d');
+  const w = canvas.width / brands.length;
+  const h = canvas.height;
+  brands.forEach(([back, ink, text], i) => {
+    g.save();
+    g.translate((i + 1) * w, 0);
+    g.scale(-1, 1);
+    g.beginPath();
+    g.rect(0, 0, w, h);
+    g.clip();
+    g.fillStyle = back;
+    g.fillRect(0, 0, w, h);
+    g.globalAlpha = 0.16; // slanted flashes at each end
+    g.fillStyle = ink;
+    for (const x of [0.03, 0.07, 0.11, 0.86, 0.90, 0.94]) {
+      g.beginPath();
+      g.moveTo(x * w + 22, 0);
+      g.lineTo(x * w + 40, 0);
+      g.lineTo(x * w + 18, h);
+      g.lineTo(x * w, h);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    g.font = `italic 900 ${h * 0.74}px Inter, Roboto, system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, w / 2, h * 0.54, w * 0.66);
+    g.restore();
+  });
+  return canvas;
+}
+
+function create({ point, inner, sun, brands }) {
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true });
+  if (!gl) return null;
+  const program = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    const why = gl.getAttachedShaders(program).map((s) => gl.getShaderInfoLog(s)).join(' ');
+    console.warn(`Track shader failed, using the plain track: ${why}`);
+    return null;
+  }
+  gl.useProgram(program);
+  const mesh = buildMesh(point, inner);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, mesh.data, gl.STATIC_DRAW);
+  for (let i = 0; i < 5; i += 1) {
+    gl.enableVertexAttribArray(i);
+    gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 60, i * 12);
+  }
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array([...mesh.floor, ...mesh.solid, ...mesh.glass]), gl.STATIC_DRAW);
+  const uniform = (name) => gl.getUniformLocation(program, name);
+  gl.activeTexture(gl.TEXTURE1);
+  noiseTexture(gl);
+  gl.activeTexture(gl.TEXTURE0);
+  const art = boardArt(brands);
+  upload(gl, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, art));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.uniform1i(uniform('uBoards'), 0);
+  gl.uniform1i(uniform('uNoise'), 1);
+  gl.uniform3f(uniform('uSun'), sun.x, sun.y, sun.z);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  return { canvas, gl, mesh, uView: uniform('uView'), uEye: uniform('uEye'), uShadow: uniform('uShadow') };
+}
+
+// If pictures come too slowly, draw this one with fewer pixels until they keep up.
+const SLOW_MS = 24;
+const HOPELESS_MS = 45;
+const LOWEST = 0.4;
+const SAMPLE = 45;
+let quality = 1;
+let previous = 0;
+let gaps = [];
+export const stats = { quality: 1, fps: 0, ready: false };
+function keepUp() {
+  const now = performance.now();
+  const gap = now - previous;
+  previous = now;
+  if (gap > 500) return; // not animating
+  gaps.push(gap);
+  if (gaps.length < SAMPLE) return;
+  const typical = gaps.sort((a, b) => a - b)[SAMPLE >> 1]; // the middle one, so a single hiccup does not count
+  gaps = [];
+  if (typical > HOPELESS_MS && quality <= LOWEST) made = null; // the plain track from here on
+  if (typical > SLOW_MS) quality = Math.max(LOWEST, quality * 0.85);
+  Object.assign(stats, { quality, fps: Math.round(1000 / typical) });
+}
+
+let made; // undefined until first asked for, null if this device cannot do it
+
+// Draw the track as seen by `view`, and return the picture, or null if it cannot be drawn here.
+// `shadows`: [{ s, up }] for everyone riding, metres round the lap and up the track.
+export function drawSurface(setup, view, shadows, density) {
+  if (typeof document === 'undefined') return null;
+  if (made === undefined) made = create(setup);
+  if (!made || made.gl.isContextLost()) return null;
+  keepUp();
+  if (!made) return null;
+  const { canvas, gl, mesh } = made;
+  const scale = quality * Math.min(density, Math.sqrt(MAX_PIXELS / (view.width * view.height)));
+  const w = Math.max(1, Math.round(view.width * scale));
+  const h = Math.max(1, Math.round(view.height * scale));
+  if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+  gl.viewport(0, 0, w, h);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.uniformMatrix4fv(made.uView, false, viewMatrix(view));
+  gl.uniform3f(made.uEye, view.eye.x, view.eye.y, view.eye.z);
+  const list = new Float32Array(MAX_SHADOWS * 3);
+  shadows.slice(0, MAX_SHADOWS).forEach(({ s, up }, i) => list.set([((s % LAP_M) + LAP_M) % LAP_M, up, 1], i * 3));
+  gl.uniform3fv(made.uShadow, list);
+  gl.disable(gl.BLEND);
+  gl.disable(gl.DEPTH_TEST); // the floor lies under everything
+  gl.drawElements(gl.TRIANGLES, mesh.floor.length, gl.UNSIGNED_INT, 0);
+  gl.enable(gl.DEPTH_TEST);
+  gl.drawElements(gl.TRIANGLES, mesh.solid.length, gl.UNSIGNED_INT, mesh.floor.length * 4);
+  gl.enable(gl.BLEND);
+  gl.depthMask(false);
+  gl.drawElements(gl.TRIANGLES, mesh.glass.length, gl.UNSIGNED_INT, (mesh.floor.length + mesh.solid.length) * 4);
+  gl.depthMask(true);
+  stats.ready = true;
+  return canvas;
+}

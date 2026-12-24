@@ -15,7 +15,8 @@ from mathutils import Matrix, Vector
 out = sys.argv[1]
 WIDTH = int(sys.argv[2]) if len(sys.argv) > 2 else 1000
 SAMPLES = int(sys.argv[3]) if len(sys.argv) > 3 else 48
-ASPECT = 0.56
+WIDER = 1.35  # extra width at the sides, so the arms run off the screen when the bike leans
+ASPECT = 0.56 / WIDER
 CAMERA = (0, -0.42, 0.34)  # low, so the stem lies away from you
 LOOK_AT = (0, 0, -0.02)
 
@@ -292,12 +293,14 @@ for side in (-1, 1):
     fuse('hand', hand, GLOVE)
     elbow = Vector((side * 0.300, -0.330, 0.060))
     direction = (elbow - wrist).normalized()
+    shoulder = wrist + direction * 0.62
     cuff = []
     capsule(cuff, wrist + direction * 0.030, wrist + direction * 0.040, 0.0288, 0.0292)
     fuse('cuff', cuff, SKIN_GAP, 0.0014, 8)
     arm = []
     capsule(arm, wrist + direction * 0.040, wrist + direction * 0.150, 0.0262, 0.037)
     capsule(arm, wrist + direction * 0.150, elbow, 0.037, 0.043)
+    capsule(arm, elbow, shoulder, 0.043, 0.050)
     fuse('sleeve', arm, SLEEVE, 0.0025, 10)
 
 # ---------------------------------------------------------------- light: open sky above, warm boards below
@@ -321,7 +324,7 @@ sun = bpy.data.lights.new('sun', 'SUN'); sun.energy = 4.2; sun.angle = math.radi
 so = bpy.data.objects.new('sun', sun); so.rotation_euler = (math.radians(-38), math.radians(28), 0); scene.collection.objects.link(so)
 
 # ---------------------------------------------------------------- camera and render
-cam = bpy.data.cameras.new('c'); cam.angle = math.radians(64); cam.clip_start = 0.01
+cam = bpy.data.cameras.new('c'); cam.angle = 2 * math.atan(math.tan(math.radians(32)) * WIDER); cam.clip_start = 0.01
 co = bpy.data.objects.new('c', cam); co.location = CAMERA; scene.collection.objects.link(co)
 co.rotation_mode = 'QUATERNION'
 co.rotation_quaternion = (Vector(LOOK_AT) - co.location).to_track_quat('-Z', 'Y')
