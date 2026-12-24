@@ -137,11 +137,22 @@ export function drawSky(g, width, height, horizon, heading, focal) {
     g.fill();
   }
   drawMountains(g, width, height, horizon, heading, focal);
-  // The blimp hangs off the back straight, so it comes into view once a lap.
-  const off = Math.atan2(Math.sin(Math.PI - heading), Math.cos(Math.PI - heading));
-  if (Math.abs(off) < 1.15) {
-    drawBlimp(g, width / 2 + focal * Math.tan(off) * 0.8, horizon - height * 0.3, height * 0.3);
-  }
+  drawAirship(g, width, height, horizon, heading, focal * 0.8);
+}
+
+// The blimp hangs off the back straight, so it comes into view once a lap, nosing slowly along.
+const blimp = typeof Image === 'undefined' ? null : new Image();
+if (blimp) blimp.src = 'blimp.webp?v=32';
+export function drawAirship(g, width, height, horizon, heading, focal) {
+  const now = typeof performance === 'undefined' ? 0 : performance.now() / 1000;
+  const off = turnFrom(Math.PI - 0.12 * Math.sin(now / 40), heading);
+  if (Math.abs(off) > 1.15) return;
+  const x = width / 2 + focal * Math.tan(off);
+  const y = horizon - height * 0.34 + height * 0.004 * Math.sin(now / 3);
+  if (!blimp?.naturalWidth) return drawBlimp(g, x, y, height * 0.3);
+  const w = height * 0.34;
+  const h = (w * blimp.naturalHeight) / blimp.naturalWidth;
+  g.drawImage(blimp, x - w / 2, y - h / 2, w, h);
 }
 
 const SHIRTS = ['#e4572e', '#f3a712', '#3b8ea5', '#f1f1f1', '#7b4ea3', '#3f9b5c', '#d64550', '#2d5fbf'];

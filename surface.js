@@ -1,8 +1,8 @@
-// The timber track, its safety fence and the infield floor, drawn by the graphics chip (WebGL 2).
-// view3d.js lays the picture over the sky and stands, then adds riders and people on top. Without WebGL it
-// draws a plainer track itself.
-import { LAP_M } from './sim.js?v=31';
-import * as mark from './markings.js?v=31';
+// The timber track, its fence, the stands, the infield floor and the landscape, drawn by the graphics chip
+// (WebGL 2). view3d.js adds the riders and people in the middle on top. Without WebGL it draws a plainer view
+// itself. The pictures used here are made by the scripts in tools/.
+import { LAP_M } from './sim.js?v=32';
+import * as mark from './markings.js?v=32';
 
 const STEP_M = 0.25; // length of each piece of the track
 const PIECES = 16; // and how many across it: where the banking changes the boards twist, and big flat pieces would bend the lines
@@ -12,6 +12,13 @@ const RAIL_R = 0.034;
 const POST_EVERY_M = 2.5;
 const MAX_SHADOWS = 8;
 const MAX_PIXELS = 2.2e6; // enough to look sharp; more only costs battery
+const ROWS = 2; // of seats: low stands leave room for the sky
+const ROW_H = 0.7;
+const ROW_D = 1.1;
+const FRONT = 1.2; // metres from the fence to the first row
+const WALL_H = ROWS * ROW_H + 0.95; // top of the wall behind them
+const SEAT_M = 0.5;
+const AISLE_M = 25; // one every so often, without seats
 const BAND = mark.BAND_WIDTH;
 const WIDE = mark.TRACK_WIDTH;
 
@@ -22,8 +29,26 @@ layout(location=2) in vec3 aOut;
 layout(location=3) in vec3 aNormal;
 layout(location=4) in vec3 aWhere; // metres round the lap, metres up (or fence height), kind
 uniform mat4 uView;
+uniform vec3 uEye;
+uniform float uTime;
 out vec3 vPos, vAlong, vOut, vNormal, vWhere;
 void main() {
+  if (aWhere.z > 7.5) { // the whole view, for the landscape
+    vWhere = aWhere; vPos = aPos; vAlong = vOut = vNormal = vec3(0.0);
+    gl_Position = vec4(aPos.xy, 0.0, 1.0);
+    return;
+  }
+  if (aWhere.z > 6.5) { // people and palms: flat pictures that turn to face you. aAlong: size and random number
+    vec3 to = uEye - aPos;
+    vec3 side = normalize(vec3(-to.y, to.x, 0.0));
+    float close = 1.0 - smoothstep(15.0, 40.0, length(to));
+    float hop = aAlong.z < 0.0 ? 0.0 : abs(sin(uTime * (5.0 + 3.0 * aAlong.z) + aAlong.z * 40.0)) * 0.10 * close * step(0.45, aAlong.z);
+    float sway = aAlong.z < 0.0 ? sin(uTime * 0.9 + aPos.x) * 0.10 * aAlong.y / 9.0 : 0.0;
+    vPos = aPos + side * (aAlong.x + sway) + vec3(0.0, 0.0, aAlong.y + hop);
+    vAlong = aAlong; vOut = aOut; vNormal = aNormal; vWhere = aWhere;
+    gl_Position = uView * vec4(vPos, 1.0);
+    return;
+  }
   vPos = aPos; vAlong = aAlong; vOut = aOut; vNormal = aNormal; vWhere = aWhere;
   gl_Position = uView * vec4(aPos, 1.0);
 }`;
@@ -33,7 +58,10 @@ precision highp float;
 in vec3 vPos, vAlong, vOut, vNormal, vWhere;
 uniform vec3 uEye, uSun;
 uniform vec3 uShadow[${MAX_SHADOWS}]; // riders: metres round, metres up, 1 if used
-uniform sampler2D uBoards, uNoise;
+uniform sampler2D uBoards, uNoise, uLand, uSprites;
+uniform vec4 uLook; // screen to direction: tangents, horizon, cosine and sine of the lean
+uniform vec2 uAhead, uLean;
+uniform float uLandReady;
 out vec4 colour;
 
 const float LAP = ${LAP_M.toFixed(1)};
@@ -54,6 +82,13 @@ float round_(float a, float b) { return mod(a - b + LAP * 0.5, LAP) - LAP * 0.5;
 vec3 sky(vec3 r) {
   float up = clamp(r.z, 0.0, 1.0);
   return mix(vec3(0.62, 0.76, 0.92), vec3(0.10, 0.27, 0.62), pow(up, 0.6));
+}
+const float PI = 3.14159265;
+vec3 landscape(vec3 d) {
+  float up = atan(d.z, length(d.xy));
+  vec2 at = vec2(atan(d.y, d.x) / (2.0 * PI) + 0.5, (radians(45.0) - up) / radians(48.0));
+  vec3 plain = pow(sky(normalize(d)), vec3(1.0 / 2.2));
+  return mix(plain, textureLod(uLand, vec2(at.x, clamp(at.y, 0.002, 0.998)), 0.0).rgb, uLandReady);
 }
 vec3 board(float s, float h, float blur) {
   return lin(textureLod(uBoards, vec2(s / 31.25, 1.0 - h / ${BOARD_H.toFixed(2)}), blur).rgb);
@@ -124,6 +159,24 @@ vec3 timber(vec3 p, vec3 V, out float gloss, out vec3 bump) {
 }
 
 void main() {
+  if (vWhere.z > 7.5) {
+    // Undo the lean, then turn the spot on screen into a direction.
+    vec2 p = vPos.xy * uLook.xy;
+    p = vec2(p.x * uLean.x + p.y * uLean.y, -p.x * uLean.y + p.y * uLean.x);
+    colour = vec4(landscape(vec3(uAhead + vec2(-uAhead.y, uAhead.x) * p.x, uLook.z - p.y)), 1.0);
+    return;
+  }
+  if (vWhere.z > 6.5) {
+    vec4 t = texture(uSprites, vWhere.xy);
+    // Smaller copies of the picture thin out, so ask for less cover there.
+    float k = clamp((t.a - 0.4) / max(fwidth(t.a), 0.0001) + 0.5, 0.0, 1.0);
+    if (k < 0.05) discard;
+    float lit = 0.80 + 0.30 * clamp(dot(vOut, uSun), -0.6, 1.0);
+    vec3 c = lin(t.rgb / max(t.a, 0.01)) * lit * vNormal.x;
+    c = mix(c, vec3(0.60, 0.72, 0.86), 1.0 - exp(-length(uEye - vPos) * 0.0016));
+    colour = vec4(pow(c, vec3(1.0 / 2.2)), k);
+    return;
+  }
   vec3 V = normalize(uEye - vPos);
   vec3 N = normalize(vNormal);
   vec3 T = normalize(vAlong), O = normalize(vOut);
@@ -202,6 +255,31 @@ void main() {
     c = vec3(0.60, 0.62, 0.65) * (SUNLIGHT * lit * 0.55 + mix(under, SKYLIGHT, clamp(N.z * 0.5 + 0.5, 0.0, 1.0)) * 0.6);
     c = mix(c, R.z > 0.0 ? sky(R) : under * 0.8, 0.38);
     c += SUNLIGHT * pow(max(dot(R, uSun), 0.0), 40.0) * 1.2;
+  } else if (kind > 5.5) { // seats, in blocks of colour
+    float n = floor(vWhere.x / ${SEAT_M.toFixed(2)});
+    float x = abs(fract(vWhere.x / ${SEAT_M.toFixed(2)}) - 0.5) * 2.0;
+    float w = fwidth(vWhere.x) / ${SEAT_M.toFixed(2)} * 2.0;
+    float gap = smoothstep(0.86 - w, 0.86 + w, x) * clamp(0.25 / w, 0.25, 1.0);
+    float pick = hash(vec2(floor(n / 10.0), vWhere.y));
+    float odd = mix(hash(vec2(n, vWhere.y + 5.0)), 0.5, smoothstep(0.3, 1.0, w)); // too small to tell apart far off
+    vec3 seat = pick < 0.40 ? vec3(0.82, 0.56, 0.03) : pick < 0.70 ? vec3(0.03, 0.30, 0.13) : vec3(0.04, 0.16, 0.46);
+    if (odd > 0.90) seat = vec3(0.75);
+    c = mix(seat * (0.90 + 0.2 * odd), vec3(0.05), gap) * (SUNLIGHT * max(dot(N, uSun), 0.0) + SKYLIGHT * (0.55 + 0.45 * N.z));
+    vec3 R = reflect(-V, N);
+    c += SUNLIGHT * pow(max(dot(R, uSun), 0.0), 30.0) * 0.25 * (1.0 - gap);
+  } else if (kind > 4.5) { // concrete steps, and the wall behind with the waves of Copacabana's promenade
+    float h = vWhere.y; // height above the foot of the fence
+    float n = texture(uNoise, vec2(vWhere.x * 0.21, h * 0.4 + O.z)).r * 0.5 + texture(uNoise, vec2(vWhere.x * 0.04, h * 0.15)).b * 0.5 - 0.5;
+    vec3 stone = vec3(0.40, 0.39, 0.37) * (1.0 + 0.55 * n);
+    if (N.z < 0.5) stone *= 0.80 + 0.2 * smoothstep(-0.7, 0.0, h);
+    float wall = step(${(WALL_H - 1.65).toFixed(2)}, h) * step(N.z, 0.5) * step(1.5, length(vNormal));
+    float wave = sin(vWhere.x * 2.0 * PI / 3.125) * 0.17 + ${(WALL_H - 0.52).toFixed(2)};
+    float w = fwidth(h) + fwidth(vWhere.x) * 0.35;
+    float pattern = smoothstep(-w, w, abs(h - wave) - 0.15);
+    vec3 mosaic = mix(vec3(0.045, 0.05, 0.06), vec3(0.66, 0.64, 0.60), pattern);
+    stone = mix(stone, mosaic * (1.0 + 0.4 * n), wall);
+    stone = mix(stone, vec3(0.72), wall * smoothstep(${(WALL_H - 0.09).toFixed(2)} - w, ${(WALL_H - 0.09).toFixed(2)}, h));
+    c = stone * (SUNLIGHT * max(dot(N, uSun), 0.0) + SKYLIGHT * (0.70 + 0.30 * N.z));
   } else { // sealed concrete in the middle
     vec2 p = vPos.xy;
     float n = texture(uNoise, p * 0.045).b * 0.6 + texture(uNoise, p * 0.31).r * 0.4 - 0.5;
@@ -226,12 +304,31 @@ const unit = (a) => {
   return a.map((x) => x / l);
 };
 
+const PERSON_V = 1.86 / 8; // height of one person on the sheet of sprites, which is 8 m across and down
+
+// The stands in cross-section: metres out from the fence and up from its foot, kind (5 concrete, 6 seats), row.
+const STAND = [[0.03, -ROW_H, FRONT, -ROW_H, 5]];
+for (let row = 0; row < ROWS; row += 1) {
+  const o = FRONT + row * ROW_D;
+  const h = row * ROW_H;
+  STAND.push([o, h - ROW_H, o, h, 5], [o, h, o + ROW_D, h, 5]);
+  STAND.push([o + 0.45, h + 0.34, o + 0.45, h + 0.42, 6, row], [o + 0.45, h + 0.42, o + 0.85, h + 0.40, 6, row], [o + 0.85, h + 0.44, o + 0.92, h + 0.80, 6, row]);
+}
+STAND.push([FRONT + ROWS * ROW_D, (ROWS - 1) * ROW_H, FRONT + ROWS * ROW_D, WALL_H, 5, 0, true]);
+
+const random = (n) => {
+  const x = Math.sin(n * 127.1) * 43758.5453;
+  return x - Math.floor(x);
+};
+
 // Every corner of the track and fence, once round the lap. `point(d, offset, lift)` is view3d's surfacePoint.
 export function buildMesh(point, inner) {
   const data = [];
   const solid = [];
   const glass = [];
   const floor = [];
+  const people = [];
+  const land = [];
   const at = (s, up, lift = 0) => {
     const p = point(s, inner + up, lift);
     return [p.x, p.y, p.z];
@@ -267,17 +364,51 @@ export function buildMesh(point, inner) {
         const c = raise(GLASS_H + RAIL_R * 0.6);
         return vertex(c.map((x, j) => x + n[j] * RAIL_R), along, level, n, [s, k, 3]);
       }),
-      floor: vertex([at(s, -BAND)[0], at(s, -BAND)[1], -0.3], along, level, up, [s, 0, 4]),
+      stand: STAND.map(([o1, h1, o2, h2, kind, tag, back]) => {
+        const flat = Math.abs(h2 - h1) < 0.03;
+        // The wall is marked by a longer normal, which the shader looks for.
+        const n = (flat ? up : unit([inward[0], inward[1], kind === 6 ? 0.25 : 0])).map((x) => x * (back ? 2 : 1));
+        return [[o1, h1], [o2, h2]].map(([o, h]) => vertex(raise(h).map((x, j) => x + level[j] * o), along, level, n, [s, kind === 6 ? tag : h, kind]));
+      }),
+      floor: vertex([at(s, 1)[0], at(s, 1)[1], -0.3], along, level, up, [s, 0, 4]),
     };
     if (last) {
       for (let k = 0; k < PIECES; k += 1) join(solid, last.track[k], here.track[k], here.track[k + 1], last.track[k + 1]);
       join(solid, last.board[0], here.board[0], here.board[1], last.board[1]);
       join(glass, last.glass[0], here.glass[0], here.glass[1], last.glass[1]);
       for (let k = 0; k < RING; k += 1) join(solid, last.rail[k], here.rail[k], here.rail[(k + 1) % RING], last.rail[(k + 1) % RING]);
+      const aisle = Math.abs(s / AISLE_M - Math.round(s / AISLE_M)) * AISLE_M < 0.7;
+      here.stand.forEach(([a, b], k) => {
+        if (STAND[k][4] === 6 && aisle) return;
+        join(solid, last.stand[k][0], a, b, last.stand[k][1]);
+      });
       const middle = vertex([0, 0, -0.3], along, level, up, [s, 0, 4]);
       floor.push(last.floor, here.floor, middle);
     }
     last = here;
+    // Spectators, thinly spread, and palms behind the wall.
+    const sprite = (o, h, wide, tall, [u0, v0, u1, v1], random, bright) => {
+      const foot2 = raise(h).map((x, j) => x + level[j] * o);
+      const corner = (dx, dz, u, v) => vertex(foot2, [dx, dz, random], inward, [bright, 0, 0], [u, v, 7]);
+      join(people, corner(-wide / 2, 0, u0, v1), corner(wide / 2, 0, u1, v1), corner(wide / 2, tall, u1, v0), corner(-wide / 2, tall, u0, v0));
+    };
+    if (i < steps && i % 4 === 0) {
+      for (let row = ROWS - 1; row >= 0; row -= 1) {
+        const key = i * 7 + row;
+        const nearAisle = Math.abs(s / AISLE_M - Math.round(s / AISLE_M)) * AISLE_M < 1;
+        if (nearAisle || random(key) > 0.36) continue;
+        const who = Math.floor(random(key + 0.3) * 16);
+        const u = (who % 8) / 8;
+        const v = who < 8 ? 0 : PERSON_V;
+        sprite(FRONT + row * ROW_D + 0.42, row * ROW_H - 0.01, 1, 1.86, [u, v, u + 1 / 8, v + PERSON_V], random(key + 0.6), 0.9 + 0.2 * random(key + 0.8));
+      }
+    }
+    if (i < steps && i % 56 === 20) {
+      const kind = Math.floor(random(i + 0.1) * 3);
+      const tall = 7.6 + 2.4 * random(i + 0.2);
+      const v0 = (4 + 0.05) / 8;
+      sprite(FRONT + ROWS * ROW_D + 2 + 4 * random(i + 0.4), -1.5, tall * (8 / 3 / 3.93), tall, [kind / 3, v0, (kind + 1) / 3, 0.997], -1, 0.9);
+    }
     if (i < steps && Math.abs(s / POST_EVERY_M - Math.round(s / POST_EVERY_M)) < 1e-6) {
       // A square post just behind the panels: the face towards the track and one to each side.
       const half = 0.03;
@@ -291,7 +422,8 @@ export function buildMesh(point, inner) {
       face(half, 0.012, half, 0.07, along);
     }
   }
-  return { data: new Float32Array(data), solid, glass, floor };
+  join(land, ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => vertex([x, y, 0], up, up, up, [0, 0, 8])));
+  return { data: new Float32Array(data), land, floor, solid, people, glass };
 }
 
 // The same perspective as view3d's camera, tipped by `lean`, as a matrix for the graphics chip.
@@ -396,10 +528,19 @@ function boardArt(brands) {
   return canvas;
 }
 
+const PARTS = ['land', 'floor', 'solid', 'people', 'glass']; // in the order they are drawn
+
 function create({ point, inner, sun, brands }) {
   const canvas = document.createElement('canvas');
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true });
   if (!gl) return null;
+  // Chrome does not always turn software drawing down itself, and it is far too slow for this.
+  const chip = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = chip ? String(gl.getParameter(chip.UNMASKED_RENDERER_WEBGL)) : '';
+  if (/swiftshader|llvmpipe|software|basic render/i.test(name) && !globalThis.velourSoftwareTrack) {
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return null;
+  }
   const program = gl.createProgram();
   for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
     const shader = gl.createShader(type);
@@ -422,7 +563,7 @@ function create({ point, inner, sun, brands }) {
     gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 60, i * 12);
   }
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array([...mesh.floor, ...mesh.solid, ...mesh.glass]), gl.STATIC_DRAW);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(PARTS.flatMap((name) => mesh[name])), gl.STATIC_DRAW);
   const uniform = (name) => gl.getUniformLocation(program, name);
   gl.activeTexture(gl.TEXTURE1);
   noiseTexture(gl);
@@ -434,7 +575,42 @@ function create({ point, inner, sun, brands }) {
   gl.uniform1i(uniform('uNoise'), 1);
   gl.uniform3f(uniform('uSun'), sun.x, sun.y, sun.z);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  return { canvas, gl, mesh, uView: uniform('uView'), uEye: uniform('uEye'), uShadow: uniform('uShadow') };
+  mesh.start = {};
+  PARTS.reduce((n, name) => ((mesh.start[name] = n), n + mesh[name].length), 0);
+  gl.uniform1i(uniform('uLand'), 2);
+  gl.uniform1i(uniform('uSprites'), 3);
+  const kit = { canvas, gl, mesh, landReady: false, spritesReady: false };
+  for (const name of ['uView', 'uEye', 'uShadow', 'uTime', 'uLook', 'uAhead', 'uLean', 'uLandReady']) kit[name] = uniform(name);
+  // The pictures arrive a moment later; until then there is a plain sky and an empty stand.
+  const load = (unit_, url, ready, mips) => {
+    gl.activeTexture(gl.TEXTURE0 + unit_);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const image = new Image();
+    image.onload = () => {
+      if (gl.isContextLost()) return;
+      const most = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+      let source = image;
+      if (image.width > most) {
+        source = Object.assign(document.createElement('canvas'), { width: most, height: Math.round((image.height * most) / image.width) });
+        source.getContext('2d').drawImage(image, 0, 0, source.width, source.height);
+      }
+      gl.activeTexture(gl.TEXTURE0 + unit_);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, mips);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+      if (mips) gl.generateMipmap(gl.TEXTURE_2D);
+      kit[ready] = true;
+      stats.pictures += 1;
+      onPicture();
+    };
+    image.src = url;
+  };
+  load(2, 'background.webp?v=32', 'landReady', false);
+  load(3, 'sprites.webp?v=32', 'spritesReady', true);
+  return kit;
 }
 
 // If pictures come too slowly, draw this one with fewer pixels until they keep up.
@@ -445,7 +621,9 @@ const SAMPLE = 45;
 let quality = 1;
 let previous = 0;
 let gaps = [];
-export const stats = { quality: 1, fps: 0, ready: false };
+export const stats = { quality: 1, fps: 0, ready: false, pictures: 0 };
+let onPicture = () => {};
+export const whenPictureLoads = (redraw) => (onPicture = redraw); // so a view that is standing still is drawn again
 function keepUp() {
   const now = performance.now();
   const gap = now - previous;
@@ -483,14 +661,30 @@ export function drawSurface(setup, view, shadows, density) {
   const list = new Float32Array(MAX_SHADOWS * 3);
   shadows.slice(0, MAX_SHADOWS).forEach(({ s, up }, i) => list.set([((s % LAP_M) + LAP_M) % LAP_M, up, 1], i * 3));
   gl.uniform3fv(made.uShadow, list);
+  gl.uniform1f(made.uTime, (performance.now() / 1000) % 1000);
+  gl.uniform4f(made.uLook, view.width / 2 / view.focal, view.height / 2 / -view.focal, (view.horizon - view.height / 2) / view.focal, 0);
+  gl.uniform2f(made.uAhead, view.fx, view.fy);
+  gl.uniform2f(made.uLean, Math.cos(view.lean), Math.sin(view.lean));
+  gl.uniform1f(made.uLandReady, made.landReady ? 1 : 0);
+  const draw = (name) => gl.drawElements(gl.TRIANGLES, mesh[name].length, gl.UNSIGNED_INT, mesh.start[name] * 4);
   gl.disable(gl.BLEND);
-  gl.disable(gl.DEPTH_TEST); // the floor lies under everything
-  gl.drawElements(gl.TRIANGLES, mesh.floor.length, gl.UNSIGNED_INT, 0);
+  gl.disable(gl.DEPTH_TEST); // the landscape and the floor lie behind everything
+  draw('land');
+  draw('floor');
   gl.enable(gl.DEPTH_TEST);
-  gl.drawElements(gl.TRIANGLES, mesh.solid.length, gl.UNSIGNED_INT, mesh.floor.length * 4);
+  draw('solid');
+  if (made.spritesReady) {
+    gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    draw('people');
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    gl.colorMask(false, false, false, true); // their soft edges leave the picture see-through: make it solid again
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.colorMask(true, true, true, true);
+  }
   gl.enable(gl.BLEND);
   gl.depthMask(false);
-  gl.drawElements(gl.TRIANGLES, mesh.glass.length, gl.UNSIGNED_INT, (mesh.floor.length + mesh.solid.length) * 4);
+  draw('glass');
   gl.depthMask(true);
   stats.ready = true;
   return canvas;

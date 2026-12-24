@@ -1,8 +1,8 @@
 // Rider's-eye view of the 250 m track, drawn in perspective on a 2D canvas.
-import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=31';
-import * as mark from './markings.js?v=31';
-import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=31';
-import { drawSurface } from './surface.js?v=31';
+import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=32';
+import * as mark from './markings.js?v=32';
+import { drawSky, drawAirship, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=32';
+import { drawSurface, whenPictureLoads } from './surface.js?v=32';
 
 const INNER = -0.5; // metres right of the rider's line: the inner edge of the track
 const OUTER = INNER + mark.TRACK_WIDTH; // the top of the banking
@@ -229,8 +229,11 @@ function drawRival(g, at, colour, tilt, crank) {
 
 // Your own handlebars and hands: a picture rendered by tools/cockpit.py.
 const cockpit = typeof Image === 'undefined' ? null : new Image();
-if (cockpit) cockpit.src = 'cockpit.webp?v=31';
-export const onCockpit = (redraw) => cockpit?.addEventListener('load', redraw);
+if (cockpit) cockpit.src = 'cockpit.webp?v=32';
+export const onCockpit = (redraw) => {
+  cockpit?.addEventListener('load', redraw);
+  whenPictureLoads(redraw);
+};
 const M_PER_TURN = 7; // metres ridden per turn of the pedals, near enough
 
 function drawBike(g, width, height, d, tilt) {
@@ -259,9 +262,6 @@ export function drawRiderView(g, width, height, d, { riders = [], label = null, 
   g.translate(width / 2, height / 2);
   g.rotate(lean);
   g.translate(-width / 2, -height / 2);
-  drawSky(g, width, height, horizon, heading, focal);
-  g.fillStyle = '#5d6b78'; // concrete in the middle of the track
-  g.fillRect(-width, horizon, width * 3, height * 2);
 
   const ahead = 64;
   const step = 1;
@@ -344,24 +344,21 @@ export function drawRiderView(g, width, height, d, { riders = [], label = null, 
   };
 
   if (surface) {
-    // The stands stand behind the fence, and everyone else is in front of the track they are on.
-    for (let s = first + ahead + step; s < first + LAP_M; s += 5) {
-      const end = Math.min(s + 5, first + LAP_M);
-      add(surfacePoint((s + end) / 2, 3), () => drawStand(g, project, rail, s, end, false));
-    }
-    nearStands();
-    paint();
     g.save();
     g.translate(width / 2, height / 2);
     g.rotate(-lean); // the picture is already tipped
     g.drawImage(surface, -width / 2, -height / 2, width, height);
     g.restore();
+    drawAirship(g, width, height, horizon, heading, focal);
     people();
     for (const rider of riders) {
       if (rider.d > d + 0.6 && rider.d < first + ahead) add(surfacePoint(rider.d, rider.offset), () => drawOther(rider));
     }
     paint();
   } else {
+    drawSky(g, width, height, horizon, heading, focal);
+    g.fillStyle = '#5d6b78'; // concrete in the middle of the track
+    g.fillRect(-width, horizon, width * 3, height * 2);
     people();
     // The rest of the lap, in less detail: it is what you see across the middle.
     for (let s = first + ahead + step; s < first + LAP_M; s += 5) {

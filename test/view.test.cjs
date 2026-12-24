@@ -6,7 +6,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const root = path.join(__dirname, '..');
-const types = { '.js': 'text/javascript', '.webp': 'image/webp' };
+const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.webp': 'image/webp' };
 
 (async () => {
   const server = http.createServer((req, res) => {
@@ -25,14 +25,8 @@ const types = { '.js': 'text/javascript', '.webp': 'image/webp' };
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       page.on('console', (m) => /shader/i.test(m.text()) && errors.push(m.text()));
-      // Test machines have no graphics chip, which the app turns down, so let it use software drawing here.
-      await page.addInitScript((allow) => {
-        const real = HTMLCanvasElement.prototype.getContext;
-        HTMLCanvasElement.prototype.getContext = function (kind, options) {
-          if (!/webgl/.test(kind)) return real.call(this, kind, options);
-          return allow ? real.call(this, kind, { ...options, failIfMajorPerformanceCaveat: false }) : null;
-        };
-      }, webgl);
+      // Test machines have no graphics chip, which the app turns down unless told otherwise.
+      if (webgl) await page.addInitScript(() => { window.velourSoftwareTrack = true; });
       await page.goto(`http://localhost:${server.address().port}/`);
       const seen = await page.evaluate(async () => {
         const { drawRiderView } = await import('./view3d.js');
@@ -53,11 +47,21 @@ const types = { '.js': 'text/javascript', '.webp': 'image/webp' };
         const { stats } = await import(performance.getEntriesByType('resource').find((e) => e.name.includes('/surface.js')).name); // the copy in use
         return stats.ready;
       });
-      assert.equal(detailed, webgl, 'the detailed track is used exactly when it can be');
+      assert.equal(detailed, webgl, 'the detailed track is used only with a graphics chip');
       const [r, , b] = seen.boards.mean;
       assert.ok(r > b + 40, `boards look like wood: ${seen.boards.mean}`);
       const [ir, , ib] = seen.infield.mean;
       assert.ok(Math.abs(ir - ib) < 60, `infield looks like concrete: ${seen.infield.mean}`);
+      // The app itself: the landscape and the crowd arrive, and the waiting view is drawn again with them.
+      await page.goto(`http://localhost:${server.address().port}/index.html`);
+      if (webgl) {
+        await page.waitForFunction(async () => {
+          const used = performance.getEntriesByType('resource').find((e) => e.name.includes('/surface.js'));
+          return used && (await import(used.name)).stats.pictures === 2;
+        }, null, { timeout: 20000 });
+      }
+      await page.waitForTimeout(1000);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/app-${webgl ? 'detailed' : 'plain'}.png` });
       assert.deepEqual(errors, []);
       await page.close();
     }
