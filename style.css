@@ -54,7 +54,9 @@ pre { white-space: pre-wrap; word-break: break-all; }
 #finishBanner span { font-size: clamp(16px, 2.2vw, 26px); }
 @keyframes arrive { from { opacity: 0; transform: translate(-50%, -50%) scale(1.6); } }
 @media (prefers-reduced-motion: reduce) { #finishFlash.go, #finishBanner { animation: none; } }
-#view { position: absolute; right: 8px; bottom: 8px; z-index: 1; padding: 6px 12px; font-size: 14px; opacity: 0.85; }
+.view-buttons { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: flex; gap: 8px; }
+.view-buttons button { padding: 6px 12px; font-size: 14px; opacity: 0.85; }
+#numbers { display: none; } /* only where the numbers lie over the view */
 .chart svg { display: block; width: 100%; height: auto; }
 .chart text { fill: #9da7b3; font-size: 12px; }
 .chart .readout { fill: #e6edf3; font-size: 14px; }
@@ -149,7 +151,6 @@ th { color: #9da7b3; font-weight: 400; }
   .lap-box { order: 7; }
   .actions { order: 8; margin-top: auto; }
   [data-phase="done"] .actions { grid-template-columns: 2fr 1fr; }
-  [data-phase="done"] #watts { font-size: 80px; }
   #intervalsPage { display: flex; flex-direction: column; }
   #workoutSetup { width: 100%; }
   #workoutSetup h2 { margin: 0; }
@@ -158,19 +159,41 @@ th { color: #9da7b3; font-weight: 400; }
   .controls { grid-template-columns: repeat(5, 1fr); }
   #profile { flex: 1; height: auto; min-height: 60px; }
 
-  /* Once the race is under way the view gets most of the screen; the numbers take a slim column. */
-  [data-phase="riding"] #racePage, [data-phase="done"] #racePage { gap: 14px; }
-  [data-phase="riding"] .track-col, [data-phase="done"] .track-col { flex: 3.6; }
-  [data-phase="riding"] .numbers-col, [data-phase="done"] .numbers-col { flex: 1; min-width: 270px; max-width: 330px; }
+  /* Once the race is under way the view fills the screen, and the numbers lie on top of it. */
+  [data-phase="riding"] #racePage, [data-phase="done"] #racePage { position: relative; padding: 0; overflow: hidden; }
+  [data-phase="riding"] .track-col, [data-phase="done"] .track-col { position: absolute; inset: 0; }
+  [data-phase="riding"] #track, [data-phase="done"] #track, [data-phase="riding"] #finishFlash, [data-phase="done"] #finishFlash { border-radius: 0; }
+  [data-phase="riding"] .numbers-col, [data-phase="done"] .numbers-col {
+    position: absolute; top: 8px; right: 8px; bottom: 54px; z-index: 2; width: 236px; pointer-events: none;
+  }
+  [data-phase="riding"] .numbers-col > *, [data-phase="done"] .numbers-col > * { pointer-events: auto; }
+  [data-phase="riding"] .power, [data-phase="done"] .power,
+  [data-phase="riding"] .stats div, [data-phase="done"] .stats div,
+  [data-phase="riding"] .lap-box, [data-phase="done"] .lap-box { background: rgba(13, 17, 23, 0.72); border-radius: 10px; }
+  [data-phase="riding"] .power, [data-phase="done"] .power { padding: 6px 8px; }
+  [data-phase="riding"] .unit, [data-phase="riding"] th, [data-phase="done"] .unit, [data-phase="done"] th { color: #c3ccd6; }
+  [data-phase="riding"] .lap-box, [data-phase="done"] .lap-box { flex: 0 1 auto; padding: 4px 8px; }
+  [data-phase="riding"] #numbers { display: block; }
+  /* Numbers hidden: just the clock, the power and what matters at a glance. */
+  [data-phase="riding"][data-numbers="off"] .stats, [data-phase="riding"][data-numbers="off"] .lap-box,
+  [data-phase="riding"][data-numbers="off"] .actions, [data-phase="riding"][data-numbers="off"] .unit { display: none; }
+  [data-phase="riding"][data-numbers="off"] .numbers-col { width: auto; min-width: 150px; }
+  /* The bar at the top goes too, unless the trainer needs attention. */
+  [data-phase="riding"] header { position: absolute; top: 60px; left: 0; z-index: 4; padding: 8px; }
+  [data-phase="riding"] header:has(#status[data-state="ok"]) { display: none; }
+  [data-phase="riding"] #status { padding: 8px 12px; border-radius: 10px; background: rgba(13, 17, 23, 0.8); }
+  [data-phase="done"] #message { position: absolute; left: 50%; bottom: 8px; z-index: 2; transform: translateX(-50%); padding: 6px 14px; border-radius: 10px; background: rgba(13, 17, 23, 0.8); max-width: 60%; }
   /* The clock sits on the view, top left, clear of the banner in the middle. */
   .track-col { position: relative; }
   #clock, [data-phase="riding"] #clock, [data-phase="done"] #clock {
     position: absolute; top: 8px; left: 8px; z-index: 2; padding: 2px 14px; border-radius: 10px;
     background: rgba(13, 17, 23, 0.72); font-size: 44px; text-align: left;
   }
-  [data-phase="riding"] #watts { font-size: 96px; }
+  [data-phase="riding"] #watts, [data-phase="done"] #watts { font-size: 84px; }
   [data-phase="riding"] .stats b, [data-phase="done"] .stats b { font-size: 30px; }
   [data-phase="riding"] .stats div, [data-phase="done"] .stats div { padding: 6px 4px; }
   [data-phase="riding"] .lap-box, [data-phase="done"] .lap-box { font-size: 13px; }
-  [data-phase="done"] .actions { grid-template-columns: 1fr; }
+  [data-phase="done"] .actions { grid-template-columns: 1fr 1fr; }
+  [data-phase="done"] .actions button { padding: 14px 4px; font-size: 15px; }
+  [data-phase="done"] #watts { font-size: 64px; }
 }

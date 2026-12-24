@@ -4,7 +4,7 @@
 // The model is in metres: x forward, y to the rider's right, z up, with the tyres on the boards and the pedals
 // turning about x = 0. The body, bike and wheels are one mesh. The legs are made once for each step of a pedal
 // stroke, and each rider is drawn with the step that is nearest.
-const FLOATS = 8; // position, normal, material, place along the part
+export const FLOATS = 8; // position, normal, material, place along the part
 const STEPS = 36; // to a turn of the pedals
 const BB = [0, 0, 0.285]; // the middle of the cranks
 const REAR = [-0.39, 0, 0.335];
@@ -21,7 +21,7 @@ const unit = (a) => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
-class Mesh {
+export class Mesh {
   constructor() {
     this.data = [];
     this.index = [];
@@ -115,8 +115,7 @@ class Mesh {
   }
 }
 
-function bodyAndBike() {
-  const m = new Mesh();
+function body(m) {
   // Back, from the saddle to the neck, bent low over the bars.
   m.tube([
     [-0.285, 0, 0.985, 0.085, 0.070], [-0.225, 0, 1.020, 0.155, 0.118], [-0.12, 0, 1.095, 0.158, 0.118], [0.00, 0, 1.172, 0.143, 0.106],
@@ -138,6 +137,19 @@ function bodyAndBike() {
     m.tube([[0.265, s * 0.150, 1.270, 0.060, 0.062], [0.290, s * 0.200, 1.190, 0.053, 0.055], [0.325, s * 0.228, 1.095, 0.045, 0.047], [0.338, s * 0.234, 1.055, 0.042, 0.043]], M.sleeve, { side: [1, 0, 0] });
     m.tube([[0.335, s * 0.233, 1.065, 0.039, 0.040], [0.352, s * 0.236, 1.000, 0.040, 0.041], [0.395, s * 0.230, 0.935, 0.041, 0.040], [0.460, s * 0.214, 0.850, 0.032, 0.030], [0.505, s * 0.203, 0.795, 0.027, 0.025]], M.skin, { side: [0, 1, 0] });
     m.tube([[0.490, s * 0.205, 0.812, 0.030, 0.029], [0.530, s * 0.199, 0.768, 0.036, 0.031], [0.565, s * 0.193, 0.735, 0.040, 0.034], [0.578, s * 0.190, 0.700, 0.036, 0.033]], M.black, { smooth: 3 });
+  }
+}
+
+function crank(m, s, pedal) {
+  m.tube([[BB[0], s * 0.062, BB[2], 0.009, 0.017], [pedal[0], s * 0.066, pedal[2], 0.007, 0.012]], M.black, { round: 8, smooth: 1 });
+  m.tube([[pedal[0], s * 0.066, pedal[2], 0.007, 0.007], [pedal[0], s * 0.128, pedal[2], 0.022, 0.008]], M.metal, { round: 8, smooth: 1, side: [1, 0, 0] });
+}
+
+// With `ridden` false, just the bike, its cranks level.
+function bodyAndBike(ridden) {
+  const m = new Mesh();
+  if (ridden) body(m);
+  for (const s of [-1, 1]) {
     // Bars, fork and stays.
     m.tube([[0.50, 0, 0.805, 0.015, 0.015], [0.505, s * 0.12, 0.805, 0.015, 0.012], [0.525, s * 0.178, 0.800, 0.014, 0.013], [0.572, s * 0.190, 0.768, 0.013, 0.013], [0.585, s * 0.191, 0.715, 0.014, 0.014], [0.552, s * 0.192, 0.665, 0.015, 0.015], [0.470, s * 0.193, 0.650, 0.015, 0.015]], M.black, { round: 10, side: [1, 0, 0.3], smooth: 3 });
     m.tube([[0.430, s * 0.014, 0.600, 0.012, 0.022], [0.450, s * 0.034, 0.545, 0.010, 0.026], [0.500, s * 0.040, 0.455, 0.008, 0.022], [0.585, s * 0.040, 0.335, 0.007, 0.013]], M.frame, { round: 10, smooth: 3 });
@@ -145,6 +157,7 @@ function bodyAndBike() {
     m.tube([[-0.112, s * 0.010, 0.655, 0.006, 0.013], [-0.24, s * 0.036, 0.510, 0.006, 0.014], [-0.39, s * 0.048, 0.335, 0.006, 0.012]], M.frame, { round: 8, smooth: 2 });
     for (const [x, z, r] of [[-0.39, 0.335, 0.012], [0.585, 0.335, 0.010]]) m.tube([[x, s * 0.03, z, r, r], [x, s * 0.062, z, r, r]], M.metal, { round: 8, smooth: 1, side: [1, 0, 0] });
   }
+  if (!ridden) for (const s of [-1, 1]) crank(m, s, [BB[0] + s * CRANK, s * 0.108, BB[2]]);
   m.tube([[0.40, 0, 0.795, 0.022, 0.026], [0.50, 0, 0.805, 0.024, 0.020]], M.black, { smooth: 2 }); // stem
   m.tube([[0.404, 0, 0.785, 0.019, 0.030], [0.432, 0, 0.590, 0.021, 0.036]], M.frame, { smooth: 2 });
   m.tube([[0.00, 0, 0.300, 0.024, 0.036], [0.21, 0, 0.445, 0.019, 0.038], [0.418, 0, 0.625, 0.017, 0.036]], M.frame, { smooth: 2 });
@@ -204,8 +217,7 @@ export function legs(turn) {
       [...foot(0.170, 0.050), 0.026, 0.034], [...foot(0.125, 0.055), 0.032, 0.046], [...foot(0.060, 0.043), 0.037, 0.036],
       [...foot(-0.005, 0.030), 0.044, 0.026], [...foot(-0.065, 0.024), 0.036, 0.018],
     ], M.shoe, { round: 12, smooth: 3 });
-    m.tube([[BB[0], s * 0.062, BB[2], 0.009, 0.017], [pedal[0], s * 0.066, pedal[2], 0.007, 0.012]], M.black, { round: 8, smooth: 1 });
-    m.tube([[pedal[0], s * 0.066, pedal[2], 0.007, 0.007], [pedal[0], s * 0.128, pedal[2], 0.022, 0.008]], M.metal, { round: 8, smooth: 1, side: [1, 0, 0] });
+    crank(m, s, pedal);
   }
   return m;
 }
@@ -230,7 +242,7 @@ in vec3 vLocal, vWorld, vNormal, vFlat;
 in vec2 vPart;
 uniform mat4 uModel;
 uniform vec3 uEye, uSun, uColour, uSkin;
-uniform float uSpin, uNumber;
+uniform float uSpin, uNumber, uRidden;
 uniform sampler2D uNoise, uPrint;
 out vec4 colour;
 const vec3 SUNLIGHT = vec3(1.0, 0.93, 0.80) * 1.55;
@@ -314,12 +326,12 @@ void main() {
   // Shade where the body closes in on itself: between the legs, under the chest, behind the thighs.
   float inner = clamp(-n.y * sign(p.y) * 1.2, 0.0, 1.0) * smoothstep(0.22, 0.10, abs(p.y));
   if (part == ${M.leg} || part == ${M.shoe}) ao *= 1.0 - 0.62 * inner;
-  ao *= mix(1.0, 0.50, smoothstep(0.1, -0.7, n.z) * smoothstep(0.55, 1.0, p.z));
+  ao *= mix(1.0, 0.50, uRidden * smoothstep(0.1, -0.7, n.z) * smoothstep(0.55, 1.0, p.z));
   if (part == ${M.leg}) ao *= mix(0.62, 1.0, smoothstep(1.02, 0.80, p.z + 0.18 * abs(p.y) / 0.1));
   if (part >= ${M.frame} && part <= ${M.spokes}) ao *= 0.80;
   float shaded = 1.0; // the sun, blocked by the rider's own back
   vec3 toSun = transpose(mat3(uModel)) * uSun;
-  if (part != ${M.suit} && part != ${M.sleeve} && part != ${M.helmet} && p.z < 1.12) {
+  if (part != ${M.suit} && part != ${M.sleeve} && part != ${M.helmet} && p.z < 1.12 && uRidden > 0.5) {
     float t = (1.10 - p.z) / max(toSun.z, 0.15);
     vec2 q = p.xy + toSun.xy * t - vec2(-0.02, 0.0);
     q.x -= clamp(q.x, -0.24, 0.30);
@@ -388,7 +400,7 @@ export function placeRider(at, ahead, roll) {
 export function createRiders(gl, { compile, upload, sun, noiseUnit, printUnit }) {
   const program = compile(VERTEX, FRAGMENT);
   if (!program) return null;
-  const uniform = Object.fromEntries(['uView', 'uModel', 'uEye', 'uSun', 'uColour', 'uSkin', 'uSpin', 'uNumber', 'uNoise', 'uPrint'].map((n) => [n, gl.getUniformLocation(program, n)]));
+  const uniform = Object.fromEntries(['uView', 'uModel', 'uEye', 'uSun', 'uColour', 'uSkin', 'uSpin', 'uNumber', 'uRidden', 'uNoise', 'uPrint'].map((n) => [n, gl.getUniformLocation(program, n)]));
   const store = (data, index, stride = 0) => {
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
@@ -402,8 +414,10 @@ export function createRiders(gl, { compile, upload, sun, noiseUnit, printUnit })
     });
     return { vao, count: index.length };
   };
-  const body = bodyAndBike();
-  const still = store(body.data, body.index);
+  const whole = bodyAndBike(true);
+  const still = store(whole.data, whole.index);
+  const bare = bodyAndBike(false);
+  const parked = store(bare.data, bare.index);
   const steps = Array.from({ length: STEPS }, (_, i) => legs(i / STEPS));
   const each = steps[0].index.length;
   const size = steps[0].data.length / FLOATS;
@@ -421,7 +435,8 @@ export function createRiders(gl, { compile, upload, sun, noiseUnit, printUnit })
   gl.uniform1i(uniform.uPrint, printUnit);
   gl.uniform3f(uniform.uSun, sun.x, sun.y, sun.z);
 
-  // `riders`: [{ model, colour, number, d }], d being metres ridden, which turns the pedals and wheels.
+  // `riders`: [{ model, colour, number, d }], d being metres ridden, which turns the pedals and wheels. Without a d
+  // it is a parked bike with nobody on it.
   return function draw(view, eye, riders, metresPerTurn) {
     gl.useProgram(program);
     gl.uniformMatrix4fv(uniform.uView, false, view);
@@ -431,6 +446,13 @@ export function createRiders(gl, { compile, upload, sun, noiseUnit, printUnit })
       gl.uniform3fv(uniform.uColour, linear(colour));
       gl.uniform3fv(uniform.uSkin, SKINS[number % SKINS.length]);
       gl.uniform1f(uniform.uNumber, number % 8);
+      gl.uniform1f(uniform.uRidden, d === undefined ? 0 : 1);
+      if (d === undefined) {
+        gl.uniform1f(uniform.uSpin, number);
+        gl.bindVertexArray(parked.vao);
+        gl.drawElements(gl.TRIANGLES, parked.count, gl.UNSIGNED_INT, 0);
+        continue;
+      }
       gl.uniform1f(uniform.uSpin, (d / 0.335) % (2 * Math.PI));
       gl.bindVertexArray(still.vao);
       gl.drawElements(gl.TRIANGLES, still.count, gl.UNSIGNED_INT, 0);

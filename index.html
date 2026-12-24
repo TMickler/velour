@@ -40,7 +40,7 @@
   </script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=34">
+  <link rel="stylesheet" href="style.css?v=35">
 </head>
 <body data-phase="setup">
   <div id="crash" role="alert" hidden></div>
@@ -76,7 +76,7 @@
   <main id="racePage" class="page">
     <section class="col track-col">
       <div id="clock">0:00.00</div>
-      <div id="trackBox"><div class="overlay"><div><b class="rpm">--</b> rpm</div><div class="heart"><b class="bpm">--</b> bpm</div><div id="draftChip" hidden><b id="draft">0%</b> draft</div></div><div id="countdownBig" aria-hidden="true" hidden></div><div id="toLine" aria-hidden="true" hidden></div><div id="finishFlash" aria-hidden="true"></div><canvas id="confetti" aria-hidden="true"></canvas><div id="finishBanner" hidden><b id="finishBig"></b><span id="finishSmall"></span></div><button id="view" class="secondary">Track view</button><canvas id="track" role="img" aria-label="Velodrome with your position and your rival's"></canvas></div>
+      <div id="trackBox"><div class="overlay"><div><b class="rpm">--</b> rpm</div><div class="heart"><b class="bpm">--</b> bpm</div><div id="draftChip" hidden><b id="draft">0%</b> draft</div></div><div id="countdownBig" aria-hidden="true" hidden></div><div id="toLine" aria-hidden="true" hidden></div><div id="finishFlash" aria-hidden="true"></div><canvas id="confetti" aria-hidden="true"></canvas><div id="finishBanner" hidden><b id="finishBig"></b><span id="finishSmall"></span></div><div class="view-buttons"><button id="numbers" class="secondary" aria-pressed="true">Hide numbers</button><button id="view" class="secondary">Track view</button></div><canvas id="track" role="img" aria-label="Velodrome with your position and your rival's"></canvas></div>
       <p id="message" role="status">Connect the trainer to start.</p>
     </section>
     <section class="col numbers-col">
@@ -289,15 +289,15 @@
     </details>
   </main>
 
-  <script type="module" src="ride.js?v=34"></script>
-  <script type="module" src="app.js?v=34"></script>
-  <script type="module" src="intervals.js?v=34"></script>
-  <script type="module" src="progress.js?v=34"></script>
-  <script type="module" src="cardio.js?v=34"></script>
-  <script type="module" src="backup.js?v=34"></script>
-  <script type="module" src="training.js?v=34"></script>
-  <script type="module" src="update.js?v=34"></script>
-  <script type="module" src="launches.js?v=34"></script>
+  <script type="module" src="ride.js?v=35"></script>
+  <script type="module" src="app.js?v=35"></script>
+  <script type="module" src="intervals.js?v=35"></script>
+  <script type="module" src="progress.js?v=35"></script>
+  <script type="module" src="cardio.js?v=35"></script>
+  <script type="module" src="backup.js?v=35"></script>
+  <script type="module" src="training.js?v=35"></script>
+  <script type="module" src="update.js?v=35"></script>
+  <script type="module" src="launches.js?v=35"></script>
   <script>
     // Remove the offline worker earlier versions installed (see sw.js). Only ours: other apps share this origin.
     navigator.serviceWorker?.getRegistration().then((r) => {

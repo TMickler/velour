@@ -19,7 +19,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await new Promise((r) => server.listen(0, r));
   const browser = await chromium.launch();
   try {
-    for (const [width, height] of [[1370, 722], [1280, 660]]) {
+    await Promise.all([[1370, 722], [1280, 660]].map(async ([width, height]) => {
       const page = await browser.newPage({ viewport: { width, height } });
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
@@ -53,6 +53,24 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
       await page.click('#start');
       await page.clock.runFor(150000);
       await check('riding', '#stop');
+      // Riding, the view fills the window. The numbers on top of it can be put away, by button or by tapping the view.
+      await page.evaluate(() => { document.querySelector('#status').dataset.state = 'ok'; });
+      const shown = async () => [await page.isVisible('#stop'), await page.isVisible('.stats'), await page.isVisible('#splits')];
+      const view = await page.locator('#track').boundingBox();
+      assert.deepEqual([view.x, view.y, view.width, view.height].map(Math.round), [0, 0, width, height], 'the view fills the window');
+      assert.ok(!(await page.isVisible('header')), 'no bar at the top');
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/numbers-on-${width}.png` });
+      await page.click('#numbers');
+      assert.deepEqual(await shown(), [false, false, false]);
+      assert.ok(await page.isVisible('#watts') && await page.isVisible('#clock'), 'power and clock stay');
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/numbers-off-${width}.png` });
+      await page.mouse.click(width / 2, height / 2);
+      assert.deepEqual(await shown(), [true, true, true]);
+      await page.click('#view');
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/above-${width}.png` });
+      await page.click('#view');
+      await page.evaluate(() => { document.querySelector('#status').dataset.state = 'busy'; });
+      assert.ok(await page.isVisible('#connect') || await page.isVisible('#status'), 'trouble with the trainer still shows');
       await page.clock.runFor(100000);
       await check('done', '#start');
       await page.click('[data-page=intervalsPage]');
@@ -65,7 +83,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
       assert.ok(await page.isVisible('#connectHeart'));
       assert.deepEqual(errors, []);
       await page.close();
-    }
+    }));
     console.log('layout test passed');
   } finally {
     await browser.close();

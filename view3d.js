@@ -1,9 +1,9 @@
 // Rider's-eye view of the 250 m track, drawn in perspective on a 2D canvas.
-import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=34';
-import * as mark from './markings.js?v=34';
-import { drawSky, drawAirship, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=34';
-import { drawSurface, drawRiders, whenPictureLoads } from './surface.js?v=34';
-import { placeRider } from './rider.js?v=34';
+import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=35';
+import * as mark from './markings.js?v=35';
+import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=35';
+import { drawSurface, whenPictureLoads } from './surface.js?v=35';
+import { placeRider } from './rider.js?v=35';
 
 const INNER = -0.5; // metres right of the rider's line: the inner edge of the track
 const OUTER = INNER + mark.TRACK_WIDTH; // the top of the banking
@@ -231,7 +231,7 @@ function drawRival(g, at, colour, tilt, crank) {
 
 // Your own handlebars and hands: a picture rendered by tools/cockpit.py.
 const cockpit = typeof Image === 'undefined' ? null : new Image();
-if (cockpit) cockpit.src = 'cockpit.webp?v=34';
+if (cockpit) cockpit.src = 'cockpit.webp?v=35';
 export const onCockpit = (redraw) => {
   cockpit?.addEventListener('load', redraw);
   whenPictureLoads(redraw);
@@ -283,22 +283,22 @@ export function drawRiderView(g, width, height, d, { riders = [], label = null, 
     if (at) drawRival(g, at, rider.colour, -Math.max(0, turning(rider.d)) * RIVAL_LEAN - lean, rider.d * 1.5);
   };
 
-  const view = { eye, fx, fy, focal, horizon, width, height, lean };
+  const seen = riders.flatMap((rider, number) => {
+    if (rider.d < d + LAST_SEEN_M || rider.d > first + ahead) return [];
+    const at = surfacePoint(rider.d, rider.offset);
+    const to = surfacePoint(rider.d + 0.5, rider.offset);
+    const from = surfacePoint(rider.d - 0.5, rider.offset);
+    const roll = Math.max(0, turning(rider.d)) * RIVAL_LEAN + bankAt(rider.d) * 0.55;
+    const model = placeRider([at.x, at.y, at.z], [to.x - from.x, to.y - from.y, to.z - from.z], roll);
+    return [{ model, colour: rider.colour, number, d: rider.d }];
+  });
   const surface = drawSurface(
     { point: surfacePoint, inner: INNER, sun: SUN_DIR, brands: BOARDS },
-    view,
+    { eye, fx, fy, focal, horizon, width, height, lean },
     [{ d: d - 1.3, offset }, ...riders].map((r) => ({ s: r.d, up: r.offset - INNER })),
     globalThis.devicePixelRatio || 1,
+    { riders: seen, metresPerTurn: M_PER_TURN, lapsToGo },
   );
-  // Lay a picture from the graphics chip over the view. It is already tipped.
-  const lay = ({ canvas, x, y, w, h }) => {
-    const [kx, ky] = [width / canvas.width, height / canvas.height];
-    g.save();
-    g.translate(width / 2, height / 2);
-    g.rotate(-lean);
-    g.drawImage(canvas, x, y, w, h, x * kx - width / 2, y * ky - height / 2, w * kx, h * ky);
-    g.restore();
-  };
 
   const nearSegment = (s) => {
     const patch = (near, far, from, to, colour) =>
@@ -356,34 +356,11 @@ export function drawRiderView(g, width, height, d, { riders = [], label = null, 
   };
 
   if (surface) {
-    lay({ canvas: surface, x: 0, y: 0, w: surface.width, h: surface.height });
-    drawAirship(g, width, height, horizon, heading, focal);
-    people();
-    riders.forEach((rider, number) => {
-      if (rider.d < d + LAST_SEEN_M || rider.d > first + ahead) return;
-      const at = surfacePoint(rider.d, rider.offset);
-      const to = surfacePoint(rider.d + 0.5, rider.offset);
-      const from = surfacePoint(rider.d - 0.5, rider.offset);
-      const roll = Math.max(0, turning(rider.d)) * RIVAL_LEAN + bankAt(rider.d) * 0.55;
-      const model = placeRider([at.x, at.y, at.z], [to.x - from.x, to.y - from.y, to.z - from.z], roll);
-      scene.push({ far: Math.hypot(at.x - eye.x, at.y - eye.y), rider: { model, colour: rider.colour, number, d: rider.d } });
-    });
-    // From far to near, drawing riders with nobody from the middle between them in one go.
-    scene.sort((a, b) => b.far - a.far);
-    let bunch = [];
-    const flush = () => {
-      const picture = bunch.length && drawRiders(view, bunch, M_PER_TURN);
-      if (picture) lay(picture);
-      bunch = [];
-    };
-    for (const thing of scene) {
-      if (thing.rider) bunch.push(thing.rider);
-      else {
-        flush();
-        thing.draw();
-      }
-    }
-    flush();
+    g.save();
+    g.translate(width / 2, height / 2);
+    g.rotate(-lean); // the picture is already tipped
+    g.drawImage(surface, -width / 2, -height / 2, width, height);
+    g.restore();
   } else {
     drawSky(g, width, height, horizon, heading, focal);
     g.fillStyle = '#5d6b78'; // concrete in the middle of the track

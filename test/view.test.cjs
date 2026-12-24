@@ -72,7 +72,7 @@ const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascrip
       if (webgl) {
         await page.waitForFunction(async () => {
           const used = performance.getEntriesByType('resource').find((e) => e.name.includes('/surface.js'));
-          return used && (await import(used.name)).stats.pictures === 2;
+          return used && (await import(used.name)).stats.pictures === 3;
         }, null, { timeout: 20000 });
       }
       await page.waitForTimeout(1000);

@@ -1,9 +1,10 @@
-// The timber track, its fence, the stands, the infield floor and the landscape, drawn by the graphics chip
-// (WebGL 2). view3d.js adds the riders and people in the middle on top. Without WebGL it draws a plainer view
-// itself. The pictures used here are made by the scripts in tools/.
-import { LAP_M } from './sim.js?v=34';
-import * as mark from './markings.js?v=34';
-import { createRiders } from './rider.js?v=34';
+// The whole view from the bike but for your own handlebars, drawn by the graphics chip (WebGL 2): the timber
+// track, its fence, the stands and the landscape here, the other riders in rider.js and the people in the middle
+// in infield.js. Without WebGL view3d.js draws a plainer view itself. The pictures used here are made by the scripts in tools/.
+import { LAP_M } from './sim.js?v=35';
+import * as mark from './markings.js?v=35';
+import { createRiders } from './rider.js?v=35';
+import { createInfield } from './infield.js?v=35';
 
 const STEP_M = 0.25; // length of each piece of the track
 const PIECES = 16; // and how many across it: where the banking changes the boards twist, and big flat pieces would bend the lines
@@ -34,6 +35,11 @@ uniform vec3 uEye;
 uniform float uTime;
 out vec3 vPos, vAlong, vOut, vNormal, vWhere;
 void main() {
+  if (aWhere.z > 8.5) {
+    vWhere = aWhere; vPos = aPos; vAlong = vOut = vNormal = vec3(0.0);
+    gl_Position = uView * vec4(aPos, 1.0);
+    return;
+  }
   if (aWhere.z > 7.5) { // the whole view, for the landscape
     vWhere = aWhere; vPos = aPos; vAlong = vOut = vNormal = vec3(0.0);
     gl_Position = vec4(aPos.xy, 0.0, 1.0);
@@ -62,7 +68,8 @@ uniform vec3 uShadow[${MAX_SHADOWS}]; // riders: metres round, metres up, 1 if u
 uniform sampler2D uBoards, uNoise, uLand, uSprites;
 uniform vec4 uLook; // screen to direction: tangents, horizon, cosine and sine of the lean
 uniform vec2 uAhead, uLean;
-uniform float uLandReady;
+uniform float uLandReady, uBlimpReady, uBlimp; // uBlimp: its bearing
+uniform sampler2D uBlimpArt;
 out vec4 colour;
 
 const float LAP = ${LAP_M.toFixed(1)};
@@ -89,7 +96,13 @@ vec3 landscape(vec3 d) {
   float up = atan(d.z, length(d.xy));
   vec2 at = vec2(atan(d.y, d.x) / (2.0 * PI) + 0.5, (radians(45.0) - up) / radians(48.0));
   vec3 plain = pow(sky(normalize(d)), vec3(1.0 / 2.2));
-  return mix(plain, textureLod(uLand, vec2(at.x, clamp(at.y, 0.002, 0.998)), 0.0).rgb, uLandReady);
+  vec3 seen = mix(plain, textureLod(uLand, vec2(at.x, clamp(at.y, 0.002, 0.998)), 0.0).rgb, uLandReady);
+  // The blimp: metres become radians, 0.33 across and 0.135 high, 0.32 up.
+  vec2 c = vec2(cos(uBlimp), sin(uBlimp));
+  vec2 b = vec2(atan(c.x * d.y - c.y * d.x, dot(c, d.xy)) / 0.33 + 0.5, (0.32 - up) / 0.135 + 0.5);
+  vec4 art = textureGrad(uBlimpArt, b, dFdx(b), dFdy(b));
+  float on = step(0.0, b.x) * step(b.x, 1.0) * step(0.0, b.y) * step(b.y, 1.0) * uBlimpReady;
+  return seen * (1.0 - art.a * on) + art.rgb * on;
 }
 vec3 board(float s, float h, float blur) {
   return lin(textureLod(uBoards, vec2(s / 31.25, 1.0 - h / ${BOARD_H.toFixed(2)}), blur).rgb);
@@ -160,6 +173,10 @@ vec3 timber(vec3 p, vec3 V, out float gloss, out vec3 bump) {
 }
 
 void main() {
+  if (vWhere.z > 8.5) { // a shadow on the infield floor
+    colour = vec4(vec3(0.0), 0.52 * smoothstep(1.0, 0.45, length(vWhere.xy)));
+    return;
+  }
   if (vWhere.z > 7.5) {
     // Undo the lean, then turn the spot on screen into a direction.
     vec2 p = vPos.xy * uLook.xy;
@@ -323,7 +340,7 @@ const random = (n) => {
 };
 
 // Every corner of the track and fence, once round the lap. `point(d, offset, lift)` is view3d's surfacePoint.
-export function buildMesh(point, inner) {
+export function buildMesh(point, inner, shadows = []) {
   const data = [];
   const solid = [];
   const glass = [];
@@ -424,7 +441,11 @@ export function buildMesh(point, inner) {
     }
   }
   join(land, ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => vertex([x, y, 0], up, up, up, [0, 0, 8])));
-  return { data: new Float32Array(data), land, floor, solid, people, glass };
+  const shade = [];
+  for (const { x, y, along, across } of shadows) {
+    join(shade, ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => vertex([x + along[0] * u + across[0] * v, y + along[1] * u + across[1] * v, -0.3], up, up, up, [u, v, 9])));
+  }
+  return { data: new Float32Array(data), shade, land, floor, solid, people, glass };
 }
 
 // The same perspective as view3d's camera, tipped by `lean`, as a matrix for the graphics chip.
@@ -544,7 +565,7 @@ function compile(gl, vertex, fragment) {
   return null;
 }
 
-const PARTS = ['land', 'floor', 'solid', 'people', 'glass']; // in the order they are drawn
+const PARTS = ['land', 'floor', 'shade', 'solid', 'people', 'glass']; // in the order they are drawn
 
 function create({ point, inner, sun, brands }) {
   const canvas = document.createElement('canvas');
@@ -559,8 +580,10 @@ function create({ point, inner, sun, brands }) {
   }
   const program = compile(gl, VERTEX, FRAGMENT);
   if (!program) return null;
+  const infield = createInfield(gl, { compile: (v, f) => compile(gl, v, f), sun, noiseUnit: 1, lapsUnit: 6 });
+  if (!infield) return null;
   gl.useProgram(program);
-  const mesh = buildMesh(point, inner);
+  const mesh = buildMesh(point, inner, infield.shadows);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, mesh.data, gl.STATIC_DRAW);
   for (let i = 0; i < 5; i += 1) {
@@ -584,10 +607,11 @@ function create({ point, inner, sun, brands }) {
   PARTS.reduce((n, name) => ((mesh.start[name] = n), n + mesh[name].length), 0);
   gl.uniform1i(uniform('uLand'), 2);
   gl.uniform1i(uniform('uSprites'), 3);
+  gl.uniform1i(uniform('uBlimpArt'), 5);
   const drawRiders = createRiders(gl, { compile: (v, f) => compile(gl, v, f), upload, sun, noiseUnit: 1, printUnit: 4 });
   if (!drawRiders) return null;
-  const kit = { canvas, gl, mesh, program, drawRiders, landReady: false, spritesReady: false };
-  for (const name of ['uView', 'uEye', 'uShadow', 'uTime', 'uLook', 'uAhead', 'uLean', 'uLandReady']) kit[name] = uniform(name);
+  const kit = { canvas, gl, mesh, program, drawRiders, infield, landReady: false, spritesReady: false, blimpReady: false };
+  for (const name of ['uView', 'uEye', 'uShadow', 'uTime', 'uLook', 'uAhead', 'uLean', 'uLandReady', 'uBlimp', 'uBlimpReady']) kit[name] = uniform(name);
   // The pictures arrive a moment later; until then there is a plain sky and an empty stand.
   const load = (unit_, url, ready, mips) => {
     gl.activeTexture(gl.TEXTURE0 + unit_);
@@ -615,8 +639,9 @@ function create({ point, inner, sun, brands }) {
     };
     image.src = url;
   };
-  load(2, 'background.webp?v=34', 'landReady', false);
-  load(3, 'sprites.webp?v=34', 'spritesReady', true);
+  load(2, 'background.webp?v=35', 'landReady', false);
+  load(3, 'sprites.webp?v=35', 'spritesReady', true);
+  load(5, 'blimp.webp?v=35', 'blimpReady', true);
   return kit;
 }
 
@@ -651,8 +676,8 @@ function keepUp() {
 let made; // undefined until first asked for, null if this device cannot do it
 
 // Draw the track as seen by `view`, and return the picture, or null if it cannot be drawn here.
-// `shadows`: [{ s, up }] for everyone riding, metres round the lap and up the track.
-export function drawSurface(setup, view, shadows, density) {
+// `shadows`: [{ s, up }] for everyone riding, metres round the lap and up the track. `riders` as in rider.js.
+export function drawSurface(setup, view, shadows, density, { riders = [], metresPerTurn = 7, lapsToGo = 0 } = {}) {
   if (typeof document === 'undefined') return null;
   if (made === undefined) {
     made = create(setup);
@@ -667,7 +692,6 @@ export function drawSurface(setup, view, shadows, density) {
   const h = Math.max(1, Math.round(view.height * scale));
   if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
   gl.useProgram(made.program);
-  gl.disable(gl.SCISSOR_TEST);
   gl.viewport(0, 0, w, h);
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -682,13 +706,23 @@ export function drawSurface(setup, view, shadows, density) {
   gl.uniform2f(made.uAhead, view.fx, view.fy);
   gl.uniform2f(made.uLean, Math.cos(view.lean), Math.sin(view.lean));
   gl.uniform1f(made.uLandReady, made.landReady ? 1 : 0);
+  gl.uniform1f(made.uBlimpReady, made.blimpReady ? 1 : 0);
+  gl.uniform1f(made.uBlimp, Math.PI - 0.12 * Math.sin(performance.now() / 40000)); // off the back straight, nosing along
   const draw = (name) => gl.drawElements(gl.TRIANGLES, mesh[name].length, gl.UNSIGNED_INT, mesh.start[name] * 4);
   gl.disable(gl.BLEND);
   gl.disable(gl.DEPTH_TEST); // the landscape and the floor lie behind everything
   draw('land');
   draw('floor');
+  gl.enable(gl.BLEND);
+  draw('shade');
+  gl.disable(gl.BLEND);
   gl.enable(gl.DEPTH_TEST);
   draw('solid');
+  made.infield.draw(made.matrix, view.eye, lapsToGo);
+  // Parked bikes, leaving out those behind you, and everyone racing.
+  const ahead = made.infield.bikes.filter(({ x, y }) => (x - view.eye.x) * view.fx + (y - view.eye.y) * view.fy > -1);
+  made.drawRiders(made.matrix, view.eye, [...ahead, ...riders], metresPerTurn);
+  gl.useProgram(made.program);
   if (made.spritesReady) {
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     draw('people');
@@ -704,34 +738,4 @@ export function drawSurface(setup, view, shadows, density) {
   gl.depthMask(true);
   stats.ready = true;
   return canvas;
-}
-
-// Draw riders on their own, over nothing, as seen by the view last given to drawSurface. Returns the picture and
-// the part of it they cover, as fractions of the view, or null if they are out of sight.
-export function drawRiders(view, riders, metresPerTurn) {
-  const { canvas, gl, matrix: m, drawRiders: draw } = made;
-  let [x0, y0, x1, y1] = [1, 1, -1, -1];
-  for (const { model } of riders) {
-    for (let i = 0; i < 8; i += 1) {
-      const p = [i & 1 ? 0.95 : -0.75, i & 2 ? 0.30 : -0.30, i & 4 ? 1.60 : -0.02];
-      const q = [0, 1, 2].map((k) => model[k] * p[0] + model[k + 4] * p[1] + model[k + 8] * p[2] + model[k + 12]);
-      const clip = [0, 1, 3].map((k) => m[k] * q[0] + m[k + 4] * q[1] + m[k + 8] * q[2] + m[k + 12]);
-      if (clip[2] < 0.3) [x0, y0, x1, y1] = [-1, -1, 1, 1]; // so close that part of it is behind you
-      else [x0, y0, x1, y1] = [Math.min(x0, clip[0] / clip[2]), Math.min(y0, clip[1] / clip[2]), Math.max(x1, clip[0] / clip[2]), Math.max(y1, clip[1] / clip[2])];
-    }
-  }
-  const { width, height } = canvas;
-  const left = Math.max(0, Math.floor(((x0 + 1) / 2) * width));
-  const right = Math.min(width, Math.ceil(((x1 + 1) / 2) * width));
-  const low = Math.max(0, Math.floor(((y0 + 1) / 2) * height));
-  const high = Math.min(height, Math.ceil(((y1 + 1) / 2) * height));
-  if (right <= left || high <= low) return null;
-  gl.enable(gl.SCISSOR_TEST);
-  gl.scissor(left, low, right - left, high - low);
-  gl.clearColor(0, 0, 0, 0);
-  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.enable(gl.DEPTH_TEST);
-  gl.disable(gl.BLEND);
-  draw(m, view.eye, riders, metresPerTurn);
-  return { canvas, x: left, y: height - high, w: right - left, h: high - low };
 }

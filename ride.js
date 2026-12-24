@@ -1,15 +1,15 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=34';
-import * as trainer from './control.js?v=34';
-import { getFtp } from './ftp.js?v=34';
-import * as mark from './markings.js?v=34';
-import { drawRiderView, onCockpit } from './view3d.js?v=34';
-import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=34';
-import { addEntry, seedHistory } from './history.js?v=34';
-import * as pack from './field.js?v=34';
-import * as sound from './sound.js?v=34';
-import { stats as picture } from './surface.js?v=34';
-import * as ending from './finish.js?v=34';
+import * as sim from './sim.js?v=35';
+import * as trainer from './control.js?v=35';
+import { getFtp } from './ftp.js?v=35';
+import * as mark from './markings.js?v=35';
+import { drawRiderView, onCockpit } from './view3d.js?v=35';
+import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=35';
+import { addEntry, seedHistory } from './history.js?v=35';
+import * as pack from './field.js?v=35';
+import * as sound from './sound.js?v=35';
+import { stats as picture } from './surface.js?v=35';
+import * as ending from './finish.js?v=35';
 
 const BOARD_EARLY_M = 50; // how far before the line the coach's lap board changes
 
@@ -19,6 +19,7 @@ const lastKey = (m) => `velour.last.${m}`;
 const PLACE_SETTLES_MS = 1500; // a place is shown once it has held this long, so passing does not flicker
 const RACE_KEY = 'velour.race';
 const SETTINGS_KEY = 'velour.settings';
+const NUMBERS_KEY = 'velour.numbers';
 const VIEW_KEY = 'velour.view';
 const COUNTDOWN_KEY = 'velour.countdown';
 const STALE_MS = 3000;
@@ -478,11 +479,15 @@ function drawTrack() {
   }
 
   const margin = Math.max(14, height * 0.05);
+  // Seen from above, the track keeps clear of the numbers lying over the right of the view.
+  const column = document.querySelector('.numbers-col').getBoundingClientRect();
+  const over = column.width ? Math.max(0, canvas.getBoundingClientRect().right - column.left) : 0;
+  const open = width - over;
   const trackW = sim.STRAIGHT_M + 2 * sim.BEND_R;
-  const k = Math.min((width - 2 * margin) / trackW, (height - 2 * margin) / (2 * sim.BEND_R));
+  const k = Math.min((open - 2 * margin) / trackW, (height - 2 * margin) / (2 * sim.BEND_R));
   const at = (d) => {
     const p = sim.trackPoint(d);
-    return [width / 2 + p.x * k, height / 2 + p.y * k];
+    return [open / 2 + p.x * k, height / 2 + p.y * k];
   };
 
   const bold = Math.min(2, Math.max(1, k / 4.5)); // thicker lines and bigger riders on a tablet
@@ -718,6 +723,20 @@ function setView(value) {
   drawTrack();
 }
 $('view').addEventListener('click', () => setView(!overhead));
+
+// The numbers over the view can be put away while riding, with the button or a tap on the view itself.
+function setNumbers(on) {
+  document.body.dataset.numbers = on ? 'on' : 'off';
+  $('numbers').textContent = on ? 'Hide numbers' : 'Show numbers';
+  $('numbers').setAttribute('aria-pressed', on);
+  save(NUMBERS_KEY, on);
+  drawTrack();
+}
+const numbersShown = () => document.body.dataset.numbers !== 'off';
+$('numbers').addEventListener('click', () => setNumbers(!numbersShown()));
+$('track').addEventListener('click', () => {
+  if (running && getComputedStyle($('numbers')).display !== 'none') setNumbers(!numbersShown());
+});
 $('sound').checked = sound.soundOn();
 $('sound').addEventListener('change', () => sound.setSound($('sound').checked));
 $('speech').checked = speechOn();
@@ -770,6 +789,7 @@ $('countdown').addEventListener('change', () => {
 });
 loadSettings();
 try {
+  if (localStorage.getItem(NUMBERS_KEY) === 'false') setNumbers(false);
   setView(localStorage.getItem(VIEW_KEY) === 'overhead');
 } catch {
   setView(false);
