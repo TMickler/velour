@@ -1,8 +1,8 @@
 // The people and kit in the middle of the track, as 3D models: coaches, team tents, benches and parked bikes.
 // What stands where comes from infieldItems in scenery.js, which also has the plain drawings.
-import { LIGHTS } from './night.js?v=37';
-import { Mesh, FLOATS, placeRider } from './rider.js?v=37';
-import { infieldItems } from './scenery.js?v=37';
+import { LIGHTS } from './night.js?v=38';
+import { Mesh, FLOATS, placeRider } from './rider.js?v=38';
+import { infieldItems } from './scenery.js?v=38';
 
 const FLOOR = -0.3; // the infield floor, as in surface.js
 const TRACKSIDE_Y = 25.5; // where riders pass along the straights

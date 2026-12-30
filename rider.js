@@ -4,7 +4,7 @@
 // The model is in metres: x forward, y to the rider's right, z up, with the tyres on the boards and the pedals
 // turning about x = 0. The body, bike and wheels are one mesh. The legs are made once for each step of a pedal
 // stroke, and each rider is drawn with the step that is nearest.
-import { LIGHTS } from './night.js?v=37';
+import { LIGHTS } from './night.js?v=38';
 export const FLOATS = 8; // position, normal, material, place along the part
 const STEPS = 36; // to a turn of the pedals
 const BB = [0, 0, 0.285]; // the middle of the cranks

@@ -65,6 +65,7 @@ const fakeTrainer = () => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.clock.install();
+    await page.addInitScript(() => localStorage.setItem('velour.workout-track', 'off')); // see workouttrack.test.cjs
     await page.addInitScript(fakeTrainer);
     await page.goto(`http://localhost:${server.address().port}/`);
     const text = (id) => page.textContent(`#${id}`);

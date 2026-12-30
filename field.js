@@ -1,6 +1,6 @@
 // A scratch race: you and a field of computer riders, all on one track, with drafting.
 // Pure, so it runs in Node tests.
-import * as sim from './sim.js?v=37';
+import * as sim from './sim.js?v=38';
 
 export const BIKE_M = 1.8; // front wheel to back wheel
 const EFFORT_SHOWN_S = 0.6; // a rider takes this long to get out of the saddle

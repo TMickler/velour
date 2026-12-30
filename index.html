@@ -40,7 +40,7 @@
   </script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=37">
+  <link rel="stylesheet" href="style.css?v=38">
 </head>
 <body data-phase="setup">
   <div id="crash" role="alert" hidden></div>
@@ -159,6 +159,7 @@
         <button class="secondary" id="todayDone">Mark done</button>
         <button class="secondary" id="todaySkip">Skip</button>
       </div>
+      <label>Show the track during workouts <input type="checkbox" class="on-track"></label>
       <p id="todayNote" role="status"></p>
     </div>
     <div id="planFinished" class="card" hidden>
@@ -174,27 +175,35 @@
       <h2>Intervals</h2>
       <label>Workout <select id="workout"></select></label>
       <label>Your FTP (W) <input type="number" id="ftp" value="150" min="50" max="500" step="5" inputmode="numeric"></label>
+      <label>Show the track while riding <input type="checkbox" class="on-track"></label>
       <p id="workoutInfo"></p>
       <p id="controlNote">Connect the trainer for automatic resistance.</p>
       <button id="startWorkout" disabled>Start workout</button>
       <p id="workoutDone" role="status"></p>
     </div>
+    <div id="workoutView" hidden>
+      <canvas id="workoutTrack"></canvas>
+      <div class="view-buttons"><button id="workoutHide" class="secondary">Hide buttons</button></div>
+    </div>
     <div id="workoutLive" hidden>
+      <div class="step-box">
       <p class="step"><span id="stepName"></span> <b id="stepLeft"></b></p>
+      <p id="nextStep"></p>
+      <p id="timeNote"></p>
+      </div>
       <div class="big">
         <div><b id="target"></b>target W</div>
         <div><b id="actual"></b>your W</div>
         <div><b class="rpm">--</b>cadence rpm</div>
         <div class="heart"><b class="bpm">--</b>heart bpm</div>
       </div>
-      <p id="nextStep"></p>
       <p id="workoutNote" role="status"></p>
-      <p id="timeNote"></p>
       <div class="controls">
         <button class="secondary" id="easier">Easier</button>
         <button class="secondary" id="harder">Harder</button>
         <button id="pause">Pause</button>
         <button class="secondary" id="skip">Skip step</button>
+        <button class="secondary" id="trackToggle">Track view</button>
         <button class="secondary" id="endWorkout">End workout</button>
       </div>
     </div>
@@ -317,15 +326,15 @@
     </details>
   </main>
 
-  <script type="module" src="ride.js?v=37"></script>
-  <script type="module" src="app.js?v=37"></script>
-  <script type="module" src="intervals.js?v=37"></script>
-  <script type="module" src="progress.js?v=37"></script>
-  <script type="module" src="cardio.js?v=37"></script>
-  <script type="module" src="backup.js?v=37"></script>
-  <script type="module" src="training.js?v=37"></script>
-  <script type="module" src="update.js?v=37"></script>
-  <script type="module" src="launches.js?v=37"></script>
+  <script type="module" src="ride.js?v=38"></script>
+  <script type="module" src="app.js?v=38"></script>
+  <script type="module" src="intervals.js?v=38"></script>
+  <script type="module" src="progress.js?v=38"></script>
+  <script type="module" src="cardio.js?v=38"></script>
+  <script type="module" src="backup.js?v=38"></script>
+  <script type="module" src="training.js?v=38"></script>
+  <script type="module" src="update.js?v=38"></script>
+  <script type="module" src="launches.js?v=38"></script>
   <script>
     // Remove the offline worker earlier versions installed (see sw.js). Only ours: other apps share this origin.
     navigator.serviceWorker?.getRegistration().then((r) => {

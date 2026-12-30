@@ -161,6 +161,9 @@ th { color: #9da7b3; font-weight: 400; }
 #profile i { flex-basis: 0; background: #30587a; border-radius: 2px 2px 0 0; }
 #profile i.past { background: #30363d; }
 #profile i.now { background: #d29922; }
+#workoutView { position: relative; height: 240px; }
+#workoutTrack { width: 100%; height: 100%; border-radius: 10px; display: block; }
+#workoutHide { display: none; } /* only where the buttons lie over the view */
 [data-workout="on"] header nav, [data-workout="on"] #disconnect { display: none; }
 
 /* Landscape: the race screen fills the window exactly, with no scrolling. */
@@ -184,8 +187,35 @@ th { color: #9da7b3; font-weight: 400; }
   #workoutSetup h2 { margin: 0; }
   #workoutLive { flex: none; }
   .big b { font-size: 140px; }
-  .controls { grid-template-columns: repeat(5, 1fr); }
+  .controls { grid-template-columns: repeat(6, 1fr); }
+  .controls button { padding-inline: 6px; }
   #profile { flex: 1; height: auto; min-height: 60px; }
+
+  /* A workout on the track: the view fills the screen, with the step top left, the shape of the workout along the
+     top and the figures and buttons down the right. */
+  [data-workout-track="on"] #intervalsPage { position: relative; padding: 0; overflow: hidden; }
+  [data-workout-track="on"] #workoutView { position: absolute; inset: 0; height: auto; }
+  [data-workout-track="on"] #workoutTrack { border-radius: 0; }
+  [data-workout-track="on"] #workoutHide { display: block; }
+  [data-workout-track="on"] #workoutLive { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+  [data-workout-track="on"] .step-box, [data-workout-track="on"] .big div, [data-workout-track="on"] #profile { background: rgba(13, 17, 23, 0.72); border-radius: 10px; }
+  [data-workout-track="on"] .step-box { position: absolute; top: 8px; left: 8px; width: 300px; padding: 6px 14px; text-align: left; font-size: 15px; }
+  [data-workout-track="on"] .step { display: flex; flex-direction: column; font-size: 24px; line-height: 1.2; }
+  [data-workout-track="on"] .step b { margin: 0; font-size: 64px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  [data-workout-track="on"] .big { position: absolute; top: 8px; right: 8px; width: 260px; grid-template-columns: 1fr 1fr; color: #c3ccd6; font-size: 14px; }
+  [data-workout-track="on"] .big div { padding: 4px 4px 8px; }
+  [data-workout-track="on"] .big b { font-size: 50px; color: #e6edf3; }
+  [data-workout-track="on"]:not([data-heart="on"]) .big div:nth-child(3) { grid-column: 1 / 3; }
+  [data-workout-track="on"] .controls { position: absolute; right: 8px; bottom: 50px; width: 260px; margin: 0; grid-template-columns: 1fr 1fr; pointer-events: auto; }
+  [data-workout-track="on"] .controls button { font-size: 16px; }
+  [data-workout-track="on"] #profile { position: absolute; top: 8px; left: 316px; right: 276px; z-index: 2; height: 64px; min-height: 0; margin: 0; padding: 6px 10px; pointer-events: none; }
+  [data-workout-track="on"] #workoutNote { position: absolute; top: 80px; left: 316px; right: 276px; margin: 0; }
+  [data-workout-track="on"] #workoutNote:not(:empty) { padding: 8px 12px; border-radius: 10px; background: rgba(13, 17, 23, 0.8); }
+  [data-workout-track="on"][data-workout-buttons="off"] .controls, [data-workout-track="on"][data-workout-buttons="off"] #profile { display: none; }
+  [data-workout-track="on"][data-workout-buttons="off"] #workoutNote { top: 8px; }
+  [data-workout-track="on"] header { position: absolute; bottom: 8px; left: 0; z-index: 4; padding: 8px; }
+  [data-workout-track="on"] header:has(#status[data-state="ok"]) { display: none; }
+  [data-workout-track="on"] #status { padding: 8px 12px; border-radius: 10px; background: rgba(13, 17, 23, 0.8); }
 
   /* Once the race is under way the view fills the screen, and the numbers lie on top of it. */
   [data-phase="riding"] #racePage, [data-phase="done"] #racePage { position: relative; padding: 0; overflow: hidden; }

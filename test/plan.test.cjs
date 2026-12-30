@@ -24,6 +24,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('dialog', (dialog) => dialog.accept());
     await page.clock.install();
+    await page.addInitScript(() => localStorage.setItem('velour.workout-track', 'off')); // see workouttrack.test.cjs
     await page.addInitScript(() => {
       window.requestAnimationFrame = (f) => setTimeout(f, 250);
       localStorage.setItem('velour.view', 'overhead');
