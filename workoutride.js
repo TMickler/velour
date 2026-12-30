@@ -1,7 +1,7 @@
 // A workout ridden on the track: your power moves you round it, and a training group rides the target in front of you.
 // The sums at the top are pure, so they run in Node tests; the view below draws them.
-import * as sim from './sim.js?v=39';
-import { drawRiderView } from './view3d.js?v=39';
+import * as sim from './sim.js?v=40';
+import { drawRiderView } from './view3d.js?v=40';
 
 const ON_WHEEL_M = 3.6; // from you to the last rider of the group when you hold the target
 const CLOSEST_M = 3;

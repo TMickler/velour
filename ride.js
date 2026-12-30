@@ -1,21 +1,22 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=39';
-import * as trainer from './control.js?v=39';
-import { getFtp } from './ftp.js?v=39';
-import * as mark from './markings.js?v=39';
-import { drawRiderView, onCockpit } from './view3d.js?v=39';
-import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=39';
-import { addEntry, adoptRides, keepRide, seedHistory } from './history.js?v=39';
-import * as pack from './field.js?v=39';
-import * as sound from './sound.js?v=39';
-import { stats as picture } from './surface.js?v=39';
-import * as ending from './finish.js?v=39';
+import * as sim from './sim.js?v=40';
+import * as trainer from './control.js?v=40';
+import { getFtp } from './ftp.js?v=40';
+import * as mark from './markings.js?v=40';
+import { drawRiderView, onCockpit } from './view3d.js?v=40';
+import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=40';
+import { addEntry, adoptRides, keepRide, seedHistory } from './history.js?v=40';
+import * as pack from './field.js?v=40';
+import * as sound from './sound.js?v=40';
+import { stats as picture } from './surface.js?v=40';
+import * as ending from './finish.js?v=40';
 
 const BOARD_EARLY_M = 50; // how far before the line the coach's lap board changes
 
 // A best and a last ride for each distance.
 const bestKey = (m) => `velour.best.${m}`;
 const lastKey = (m) => `velour.last.${m}`;
+const ADVICE_SETTLES_MS = 1500;
 const PLACE_SETTLES_MS = 1500; // a place is shown once it has held this long, so passing does not flicker
 const RACE_KEY = 'velour.race';
 const SETTINGS_KEY = 'velour.settings';
@@ -126,7 +127,7 @@ function chooseRival() {
     $('rivalPctLabel').textContent = racingField() ? 'Field strength (% of your FTP)' : 'Computer effort (% of FTP)';
     $('rivalTimeRow').hidden = racingField();
     $('fieldHint').hidden = !racingField();
-    $('fieldHint').textContent = `Ease off on a wheel and you stay on it. Go over ${Math.round(watts * pack.PASS_AT)} W to come past.`;
+    $('fieldHint').textContent = `Sit behind someone and rest: the others share the work at the front, and you never have to. To lead or attack, push over ${Math.round(watts * pack.PASS_AT)} W. Ease off and someone takes over again. Everyone sprints for the last 300 m.`;
     if (racingField()) {
       rival = null;
     } else {
@@ -226,6 +227,7 @@ function start() {
     pack.rollUp(field, field.easyS);
     ride = field.you.ride;
     place = { shown: 0, next: 0, since: 0 };
+    advised = { shown: null, next: null, since: 0 };
   } else {
     field = null;
     ride = sim.createRide(readSettings(), Number($('distance').value));
@@ -307,9 +309,12 @@ function sayLap(i) {
   say(text);
 }
 
-function frame() {
+let frameAt = null; // when this frame is for: steadier than the clock, so movement is even
+function frame(at) {
+  frameAt = at ?? null;
   tick();
   render();
+  frameAt = null;
   if (running) requestAnimationFrame(frame);
 }
 
@@ -474,15 +479,22 @@ function drawTrack() {
   // Where things are drawn. The field races to the black finish line; against the clock it is the red one.
   const line = racingField() ? mark.FINISH_AT_M : 0;
   const after = sinceLine();
-  const youD = line + (field ? field.you.pos : shown.d + (rolling ? ending.rolled(rolling.v, after) : 0));
-  const rivalD = rival ? rivalAt(shown.t + after) : null;
+  const raceT = rolling ? rolling.fieldT + after : ((frameAt ?? performance.now()) - startAt) / 1000;
+  const youShown = field ? pack.shownAt(field, field.you, raceT) : null;
+  // The simulation moves in steps; what is drawn moves between them.
+  const between = ride && !field && running && !ride.finished ? ride.v * Math.min(sim.STEP_S, Math.max(0, raceT - ride.t)) : 0;
+  const youD = line + (field ? youShown.pos : between + shown.d + (rolling ? ending.rolled(rolling.v, after) : 0));
+  const rivalD = rival ? rivalAt(shown.t + after + (between ? between / ride.v : 0)) : null;
   const rivalColour = racingComputer() ? '#f0b429' : '#c9d4e0';
   const others = field ? field.riders.filter((r) => !r.you) : [];
   if (!overhead) {
     // The coach's board shows the laps left at the line you are coming to, from the last bend on.
     const lapsToGo = Math.max(0, lapCount() - Math.max(0, Math.floor((shown.d + BOARD_EARLY_M) / sim.LAP_M)));
     const riders = field
-      ? others.map((r) => ({ d: line + r.pos, offset: 0.4 + r.laneShown * pack.LANE_M, colour: r.colour, effort: r.effort }))
+      ? others.map((r) => {
+        const at = pack.shownAt(field, r, raceT);
+        return { d: line + at.pos, offset: 0.4 + at.lane * pack.LANE_M, colour: r.colour, effort: at.effort };
+      })
       : rival ? [{ d: rivalD, offset: 1.3, colour: rivalColour }] : [];
     const watts = $('watts').textContent;
     const live = {
@@ -490,7 +502,7 @@ function drawTrack() {
       kmh: ((field?.you.ride.v ?? shown.v ?? 0) * 3.6).toFixed(1),
       share: (Number(watts) || 0) / getFtp(),
     };
-    drawRiderView(g, width, height, youD, { night: $('lights').value === 'night', live, riders, label: rolling ? null : viewLabel(shown.d, rivalD, rivalColour), lapsToGo, offset: field ? 0.4 + field.you.laneShown * pack.LANE_M : 0.4 });
+    drawRiderView(g, width, height, youD, { night: $('lights').value === 'night', live, riders, label: rolling ? null : viewLabel(shown.d, rivalD, rivalColour), lapsToGo, offset: field ? 0.4 + youShown.lane * pack.LANE_M : 0.4 });
     return;
   }
 
@@ -575,23 +587,24 @@ function steadyPlace() {
   return place.shown;
 }
 
+// What to do now. A new kind of advice waits until it has held for a moment, so the banner can be read.
+const ADVICE_COLOURS = { lead: '#3fb950', hand: '#3fb950', away: '#3fb950', pass: '#3fb950', through: '#58a6ff', gap: '#f0b429', sprint: '#f0b429' };
+let advised = { shown: null, next: null, since: 0 };
+function steadyAdvice() {
+  const now = pack.advice(field);
+  if (now?.kind !== advised.next) advised = { ...advised, next: now?.kind, since: performance.now() };
+  if (!advised.shown || now?.kind === advised.shown.kind || performance.now() - advised.since >= ADVICE_SETTLES_MS) advised.shown = now;
+  return advised.shown;
+}
+
 // The banner across the top of the rider's view.
 function viewLabel(d, rivalD, colour) {
   if (field && ride.t === 0 && d < 0) {
     return { text: `Easy lap · race starts in ${metres(-d - field.you.behind)} m`, colour: '#f0b429' };
   }
   if (field) {
-    const shown = steadyPlace();
-    const order = [...field.riders].sort((a, b) => b.pos - a.pos);
-    const you = field.you;
-    if (shown === 1) {
-      const next = order.find((r) => r !== you);
-      const gap = you.pos - next.pos;
-      return { text: `Leading · ${next.name} ${metres(gap)} m ${gap < 0 ? 'ahead' : 'back'}`, colour: '#3fb950' };
-    }
-    const leader = order[0];
-    if (leader === you) return { text: 'Coming past', colour: '#3fb950' };
-    return { text: `${pack.ordinal(shown)} of ${field.riders.length} · ${leader.name} leads by ${metres(leader.pos - you.pos)} m`, colour: '#e6edf3' };
+    const now = steadyAdvice();
+    return now && { text: `${pack.ordinal(steadyPlace())} of ${field.riders.length} · ${now.text}`, colour: ADVICE_COLOURS[now.kind] ?? '#e6edf3' };
   }
   if (rivalD === null) return null;
   const gap = rivalD - d;

@@ -1,10 +1,10 @@
 // Rider's-eye view of the 250 m track, drawn in perspective on a 2D canvas.
-import { lineOf, pedalTurn, rockOf } from './wander.js?v=39';
-import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=39';
-import * as mark from './markings.js?v=39';
-import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=39';
-import { drawSurface, whenPictureLoads } from './surface.js?v=39';
-import { placeRider } from './rider.js?v=39';
+import { lineOf, pedalTurn, rockOf } from './wander.js?v=40';
+import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=40';
+import * as mark from './markings.js?v=40';
+import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=40';
+import { drawSurface, whenPictureLoads } from './surface.js?v=40';
+import { placeRider } from './rider.js?v=40';
 
 const INNER = -0.5; // metres right of the rider's line: the inner edge of the track
 const OUTER = INNER + mark.TRACK_WIDTH; // the top of the banking
@@ -232,7 +232,7 @@ function drawRival(g, at, colour, tilt, crank) {
 
 // Your own handlebars and hands: a picture rendered by tools/cockpit.py.
 const cockpit = typeof Image === 'undefined' ? null : new Image();
-if (cockpit) cockpit.src = 'cockpit.webp?v=39';
+if (cockpit) cockpit.src = 'cockpit.webp?v=40';
 // The same picture after dark: dimmer and bluer, with the neon catching it from both sides.
 let dim = null;
 function cockpitAtNight() {
@@ -348,9 +348,10 @@ export function drawRiderView(g, width, height, d, { riders = [], label = null, 
     const at = surfacePoint(rider.d, rider.offset);
     const to = surfacePoint(rider.d + 0.5, rider.lane + lineOf(number, rider.real + 0.5));
     const from = surfacePoint(rider.d - 0.5, rider.lane + lineOf(number, rider.real - 0.5));
-    const roll = Math.max(0, turning(rider.d)) * RIVAL_LEAN + bankAt(rider.d) * 0.55 + rockOf(number, rider.real, rider.effort);
-    const model = placeRider([at.x, at.y, at.z], [to.x - from.x, to.y - from.y, to.z - from.z], roll);
-    return [{ model, colour: rider.colour, number, d: rider.real, turn: pedalTurn(number, rider.real) }];
+    const roll = Math.max(0, turning(rider.d)) * RIVAL_LEAN + bankAt(rider.d) * 0.55;
+    const rock = rockOf(number, rider.real, rider.effort);
+    const model = placeRider([at.x, at.y, at.z], [to.x - from.x, to.y - from.y, to.z - from.z], roll + rock);
+    return [{ model, rock, colour: rider.colour, number, d: rider.real, turn: pedalTurn(number, rider.real) }];
   });
   const surface = drawSurface(
     { point: surfacePoint, inner: INNER, sun: SUN_DIR, brands: BOARDS },
@@ -459,7 +460,11 @@ export function drawRiderView(g, width, height, d, { riders = [], label = null, 
   drawBike(g, width, height, d, -Math.max(0, turning(d)) * BIKE_LEAN, live, night);
 
   if (label) {
-    const size = Math.max(14, height * 0.045);
+    let size = Math.max(14, height * 0.045);
+    g.font = `600 ${size}px system-ui, sans-serif`;
+    // Clear of the clock on the left and the numbers on the right.
+    const room = width >= 900 ? width - 2 * 262 : width - 40;
+    size = Math.floor(size * Math.min(1, room / g.measureText(label.text).width));
     g.font = `600 ${size}px system-ui, sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'top';

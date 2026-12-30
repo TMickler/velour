@@ -1,6 +1,6 @@
 // The Rides screen: this week, every ride with its laps and power, bests and progress.
-import { findRide, loadHistory, removeEntry, toHistoryCsv } from './history.js?v=39';
-import { distanceName, formatTime, recordDistance } from './sim.js?v=39';
+import { findRide, loadHistory, removeEntry, toHistoryCsv } from './history.js?v=40';
+import { distanceName, formatTime, recordDistance } from './sim.js?v=40';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';

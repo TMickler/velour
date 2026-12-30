@@ -1,11 +1,11 @@
 // The whole view from the bike but for your own handlebars, drawn by the graphics chip (WebGL 2): the timber
 // track, its fence, the stands and the landscape here, the other riders in rider.js and the people in the middle
 // in infield.js. Without WebGL view3d.js draws a plainer view itself. The pictures used here are made by the scripts in tools/.
-import { LAP_M } from './sim.js?v=39';
-import { LIGHTS } from './night.js?v=39';
-import * as mark from './markings.js?v=39';
-import { createRiders } from './rider.js?v=39';
-import { createInfield } from './infield.js?v=39';
+import { LAP_M } from './sim.js?v=40';
+import { LIGHTS } from './night.js?v=40';
+import * as mark from './markings.js?v=40';
+import { createRiders } from './rider.js?v=40';
+import { createInfield } from './infield.js?v=40';
 
 const STEP_M = 0.25; // length of each piece of the track
 const PIECES = 16; // and how many across it: where the banking changes the boards twist, and big flat pieces would bend the lines
@@ -714,11 +714,11 @@ function create({ point, inner, sun, brands }) {
   kit.skyline = (night) => {
     if (asked[night]) return;
     asked[night] = true;
-    if (night) load(7, 'night.webp?v=39', 'nightReady', false);
-    else load(2, 'background.webp?v=39', 'landReady', false);
+    if (night) load(7, 'night.webp?v=40', 'nightReady', false);
+    else load(2, 'background.webp?v=40', 'landReady', false);
   };
-  load(3, 'sprites.webp?v=39', 'spritesReady', true);
-  load(5, 'blimp.webp?v=39', 'blimpReady', true);
+  load(3, 'sprites.webp?v=40', 'spritesReady', true);
+  load(5, 'blimp.webp?v=40', 'blimpReady', true);
   return kit;
 }
 

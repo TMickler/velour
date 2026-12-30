@@ -4,7 +4,7 @@
 // The model is in metres: x forward, y to the rider's right, z up, with the tyres on the boards and the pedals
 // turning about x = 0. The body, bike and wheels are one mesh. The legs are made once for each step of a pedal
 // stroke, and each rider is drawn with the step that is nearest.
-import { LIGHTS } from './night.js?v=39';
+import { LIGHTS } from './night.js?v=40';
 export const FLOATS = 8; // position, normal, material, place along the part
 const STEPS = 36; // to a turn of the pedals
 const BB = [0, 0, 0.285]; // the middle of the cranks
@@ -227,13 +227,20 @@ const VERTEX = `#version 300 es
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNormal;
 layout(location=2) in vec2 aPart;
+layout(location=3) in vec3 aNextPos; // the legs a little further round
+layout(location=4) in vec3 aNextNormal;
 uniform mat4 uView, uModel;
+uniform float uMix, uRock;
 out vec3 vLocal, vWorld, vNormal, vFlat;
 out vec2 vPart;
 void main() {
-  vec4 world = uModel * vec4(aPos, 1.0);
-  vLocal = aPos; vWorld = world.xyz; vFlat = aNormal; vPart = aPart;
-  vNormal = mat3(uModel) * aNormal;
+  vec3 at = mix(aPos, aNextPos, uMix), normal = mix(aNormal, aNextNormal, uMix);
+  vLocal = at; vFlat = normal;
+  // The bike rocks underneath; shoulders and head stay almost still above it.
+  at.y += at.z * tan(uRock) * 0.75 * smoothstep(0.78, 1.25, at.z);
+  vec4 world = uModel * vec4(at, 1.0);
+  vWorld = world.xyz; vPart = aPart;
+  vNormal = mat3(uModel) * normal;
   gl_Position = uView * world;
 }`;
 
@@ -410,17 +417,17 @@ export function placeRider(at, ahead, roll) {
 export function createRiders(gl, { compile, upload, sun, noiseUnit, printUnit }) {
   const program = compile(VERTEX, FRAGMENT);
   if (!program) return null;
-  const uniform = Object.fromEntries(['uView', 'uModel', 'uEye', 'uSun', 'uColour', 'uSkin', 'uSpin', 'uNumber', 'uRidden', 'uNight', 'uNoise', 'uPrint'].map((n) => [n, gl.getUniformLocation(program, n)]));
-  const store = (data, index, stride = 0) => {
+  const uniform = Object.fromEntries(['uView', 'uModel', 'uEye', 'uSun', 'uColour', 'uSkin', 'uMix', 'uRock', 'uSpin', 'uNumber', 'uRidden', 'uNight', 'uNoise', 'uPrint'].map((n) => [n, gl.getUniformLocation(program, n)]));
+  const store = (data, index, next = 0) => { // `next`: how many bytes on the following pose is, if it moves
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(index), gl.STATIC_DRAW);
-    [[3, 0], [3, 12], [2, 24]].forEach(([size, at], i) => {
+    [[3, 0], [3, 12], [2, 24], ...(next ? [[3, next], [3, next + 12]] : [])].forEach(([size, at], i) => {
       gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, size, gl.FLOAT, false, FLOATS * 4, stride + at);
+      gl.vertexAttribPointer(i, size, gl.FLOAT, false, FLOATS * 4, at);
     });
     return { vao, count: index.length };
   };
@@ -428,12 +435,12 @@ export function createRiders(gl, { compile, upload, sun, noiseUnit, printUnit })
   const still = store(whole.data, whole.index);
   const bare = bodyAndBike(false);
   const parked = store(bare.data, bare.index);
-  const steps = Array.from({ length: STEPS }, (_, i) => legs(i / STEPS));
+  const steps = Array.from({ length: STEPS + 1 }, (_, i) => legs(i / STEPS)); // the last is the first again
   const each = steps[0].index.length;
   const size = steps[0].data.length / FLOATS;
   const all = new Float32Array(steps.length * steps[0].data.length);
   steps.forEach((m, i) => all.set(m.data, i * steps[0].data.length));
-  const moving = store(all, steps.flatMap((m, i) => m.index.map((k) => k + i * size)));
+  const moving = store(all, steps.slice(0, STEPS).flatMap((m, i) => m.index.map((k) => k + i * size)), size * FLOATS * 4);
   gl.bindVertexArray(null);
   gl.activeTexture(gl.TEXTURE0 + printUnit);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -445,15 +452,18 @@ export function createRiders(gl, { compile, upload, sun, noiseUnit, printUnit })
   gl.uniform1i(uniform.uPrint, printUnit);
   gl.uniform3f(uniform.uSun, sun.x, sun.y, sun.z);
 
-  // `riders`: [{ model, colour, number, d, turn }], d being metres ridden, which turns the wheels, and `turn` how many
-  // times the pedals have gone round. Without a d it is a parked bike with nobody on it.
+  // `riders`: [{ model, colour, number, d, turn, rock }], d being metres ridden, which turns the wheels, and `turn` how many
+  // times the pedals have gone round,
+  // `rock` the part of the tilt that is the rider's own doing. Without a d it is a parked bike with nobody on it.
   return function draw(view, eye, riders, night) {
     gl.useProgram(program);
     gl.uniform1f(uniform.uNight, night ? 1 : 0);
     gl.uniformMatrix4fv(uniform.uView, false, view);
     gl.uniform3f(uniform.uEye, eye.x, eye.y, eye.z);
-    for (const { model, colour, number, d, turn } of riders) {
+    for (const { model, colour, number, d, turn, rock = 0 } of riders) {
       gl.uniformMatrix4fv(uniform.uModel, false, model);
+      gl.uniform1f(uniform.uMix, 0);
+      gl.uniform1f(uniform.uRock, rock);
       gl.uniform3fv(uniform.uColour, linear(colour));
       gl.uniform3fv(uniform.uSkin, SKINS[number % SKINS.length]);
       gl.uniform1f(uniform.uNumber, number % 8);
@@ -467,7 +477,9 @@ export function createRiders(gl, { compile, upload, sun, noiseUnit, printUnit })
       gl.uniform1f(uniform.uSpin, (d / 0.335) % (2 * Math.PI));
       gl.bindVertexArray(still.vao);
       gl.drawElements(gl.TRIANGLES, still.count, gl.UNSIGNED_INT, 0);
-      const step = Math.floor((turn - Math.floor(turn)) * STEPS) % STEPS;
+      const round = (turn - Math.floor(turn)) * STEPS;
+      const step = Math.floor(round) % STEPS;
+      gl.uniform1f(uniform.uMix, round - Math.floor(round));
       gl.bindVertexArray(moving.vao);
       gl.drawElements(gl.TRIANGLES, each, gl.UNSIGNED_INT, step * each * 4);
     }

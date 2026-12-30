@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as sim from '../sim.js';
-import { draftFactor, createField, rollUp, advanceField, position, results, ordinal, between, BIKE_M } from '../field.js';
+import { advice, shownAt, draftFactor, createField, rollUp, advanceField, position, results, ordinal, between, BIKE_M } from '../field.js';
 
 const settings = sim.DEFAULT_SETTINGS;
 
@@ -143,4 +143,63 @@ test('a lapped rider is still there: you go round them, and they give shelter', 
   }
   assert.ok(passes >= 2, `lapped ${passes} times`);
   assert.ok(sheltered >= 1);
+});
+
+test('what is drawn glides between the steps, sideways too', () => {
+  const field = createField({ watts: 200, settings, seed: 4, raceM: 3000 });
+  const before = new Map();
+  for (let n = 1; n < 60 * 90; n += 1) {
+    const t = n / 60;
+    advanceField(field, t, () => (t < 8 ? 290 : 185));
+    for (const r of field.riders) {
+      const at = shownAt(field, r, t);
+      const was = before.get(r);
+      const side = was ? at.lane - was.lane : 0;
+      if (t > 1) {
+        assert.ok(at.pos > was.pos, 'never standing still or going back');
+        assert.ok(Math.abs(side) < 0.045 && Math.abs(side - was.side) < 0.012, `${r.name} jolts sideways at ${t.toFixed(2)} s`);
+      }
+      before.set(r, { ...at, side });
+    }
+  }
+});
+
+test('sitting in, you are never left on the front for long, and the advice fits', () => {
+  let front = 0;
+  let total = 0;
+  const kinds = new Set();
+  for (let seed = 1; seed <= 8; seed += 1) {
+    const field = createField({ watts: 200, settings, seed, raceM: 3000 });
+    let run = 0;
+    for (let t = 1; field.raceM - field.you.ride.d > 300; t += 1) {
+      advanceField(field, t, () => (t < 8 ? 290 : 185 + 20 * Math.sin(t * 1.7)));
+      const now = advice(field);
+      kinds.add(now.kind);
+      if (now.kind === 'wheel') assert.ok(position(field) > 1);
+      if (t < 25) continue;
+      total += 1;
+      run = now.kind === 'hand' || now.kind === 'lead' ? run + 1 : 0;
+      if (run) front += 1;
+      assert.ok(run < 25, `left in front for ${run} s`);
+    }
+    advanceField(field, field.t + 5, () => 400);
+    assert.equal(advice(field).kind, 'sprint');
+  }
+  assert.ok(front / total < 0.12, `in front ${((100 * front) / total).toFixed(0)}% of the time`);
+  assert.ok(kinds.has('wheel'), [...kinds].join());
+});
+
+test('push to lead, ease off, and someone takes over with you on their wheel', () => {
+  for (let seed = 1; seed <= 8; seed += 1) {
+    const field = createField({ watts: 200, settings, seed, raceM: 5000 });
+    const until = (kind, watts, most) => {
+      const end = field.t + most;
+      while (advice(field)?.kind !== kind && field.t < end) advanceField(field, field.t + 0.5, () => watts);
+      assert.equal(advice(field)?.kind, kind, `seed ${seed}`);
+    };
+    until('wheel', 185, 30);
+    until('lead', 290, 40);
+    until('through', 180, 25);
+    until('wheel', 180, 25);
+  }
 });
