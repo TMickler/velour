@@ -1,15 +1,13 @@
 // The intervals screen: choose a workout, then follow it while the trainer holds the target.
-import * as trainer from './control.js?v=38';
-import * as plan from './workouts.js?v=38';
-import { getFtp, setFtp, validFtp } from './ftp.js?v=38';
-import { say } from './speech.js?v=38';
-import { addEntry } from './history.js?v=38';
-import { drawRiderView } from './view3d.js?v=38';
-import { showRide } from './workoutride.js?v=38';
-import { DEFAULT_SETTINGS } from './sim.js?v=38';
+import * as trainer from './control.js?v=39';
+import * as plan from './workouts.js?v=39';
+import { getFtp, setFtp, validFtp } from './ftp.js?v=39';
+import { say } from './speech.js?v=39';
+import { addEntry } from './history.js?v=39';
+import { showRide } from './workoutride.js?v=39';
+import { setTrackOn, trackOn } from './trackpref.js?v=39';
 
 const STALE_MS = 3000;
-const TRACK_KEY = 'velour.workout-track';
 
 const $ = (id) => document.getElementById(id);
 
@@ -27,7 +25,6 @@ let audio = null;
 let test = null; // while a ramp test runs: { meter, seconds, weak }
 let ridden = 0; // seconds pedalled in this session
 let announced = -1; // step index last read out
-let onTrack = true; // the rider's view of the track behind the numbers
 let drawing = null; // the workout being drawn on it
 
 const choices = [...plan.WORKOUTS, plan.RAMP_TEST];
@@ -177,11 +174,10 @@ function show(running) {
 
 // The track during a workout. It can be switched on and off part-way.
 function showTrack() {
-  const on = Boolean(run) && onTrack;
+  const on = Boolean(run) && trackOn();
   document.body.dataset.workoutTrack = on ? 'on' : 'off';
   $('workoutView').hidden = !on;
-  $('trackToggle').textContent = onTrack ? 'Numbers only' : 'Track view';
-  for (const box of document.querySelectorAll('.on-track')) box.checked = onTrack;
+  $('trackToggle').textContent = trackOn() ? 'Numbers only' : 'Track view';
   if (!on) {
     drawing = null;
     return;
@@ -189,30 +185,21 @@ function showTrack() {
   if (drawing === run) return;
   const mine = run;
   drawing = run;
-  const settings = Object.fromEntries(Object.entries(DEFAULT_SETTINGS).map(([key, usual]) => [key, Number($(key).value) || usual]));
-  showRide($('workoutTrack'), drawRiderView, settings, () => {
+  showRide($('workoutTrack'), () => {
     if (drawing !== mine || run !== mine) return null;
     const fresh = connected && performance.now() - wattsAt <= STALE_MS;
     const push = fresh ? Math.max(0, watts) : 0;
+    const target = plan.stepWatts(run.steps[run.index], getFtp(), intensity);
+    const riding = !paused && push > 0;
     return {
       watts: push,
       shown: fresh ? watts : '--',
-      target: !paused && push > 0 ? plan.stepWatts(run.steps[run.index], getFtp(), intensity) : 0,
+      short: riding ? 1 - push / target : 0, // while the clock is held the group waits for you
+      effort: riding ? target / getFtp() : 0.5,
       ftp: getFtp(),
       board: test ? run.index : run.steps.length - run.index - 1, // steps still to come, or the minute of a ramp test
-      night: $('lights').value === 'night',
     };
   });
-}
-
-function setTrackView(on) {
-  onTrack = on;
-  try {
-    localStorage.setItem(TRACK_KEY, on ? 'on' : 'off');
-  } catch {
-    // not remembered
-  }
-  showTrack();
 }
 
 function showButtons(on) {
@@ -315,14 +302,9 @@ $('endWorkout').addEventListener('click', () => {
   if (test && run.index > 0) finishTest();
   else finish('Workout stopped.');
 });
-$('trackToggle').addEventListener('click', () => setTrackView(!onTrack));
-for (const box of document.querySelectorAll('.on-track')) box.addEventListener('change', () => setTrackView(box.checked));
+$('trackToggle').addEventListener('click', () => setTrackOn(!trackOn()));
+window.addEventListener('track-choice', showTrack);
 for (const id of ['workoutHide', 'workoutTrack']) $(id).addEventListener('click', () => showButtons(document.body.dataset.workoutButtons === 'off'));
-try {
-  onTrack = localStorage.getItem(TRACK_KEY) !== 'off';
-} catch {
-  // keep the default
-}
 showTrack();
 renderChoice();
 // Closing the app: give the sound device back.

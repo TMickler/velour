@@ -44,6 +44,8 @@ const fakeStrap = () => {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.clock.install();
     await page.addInitScript(fakeStrap);
+    // The long session runs without the track, which is checked on its own below.
+    await page.addInitScript(() => localStorage.setItem('velour.workout-track', 'off'));
     await page.goto(`http://localhost:${server.address().port}/`);
     const run = (s) => page.clock.runFor(s * 1000);
     const text = (id) => page.textContent(`#${id}`);
@@ -71,6 +73,30 @@ const fakeStrap = () => {
     assert.match(await text('cardioDone'), /Target reached\. 10:00 in zone 2/);
     const spoken = await page.evaluate(() => window.spoken);
     assert.ok(['Push a little', 'In the zone', 'Ease off', 'Target reached. Nice work.'].every((s) => spoken.includes(s)), spoken.join('|'));
+
+    // On the track, with only a strap: it fills the screen, moves, and nothing lies over anything else.
+    await page.check('#cardioPage .on-track');
+    await page.evaluate(() => { window.requestAnimationFrame = (f) => setTimeout(f, 250); });
+    await page.click('#startCardio');
+    await run(10);
+    const box = (id) => page.locator(id).boundingBox();
+    const view = await box('#cardioTrack');
+    assert.deepEqual([view.x, view.y, view.width, view.height].map(Math.round), [0, 0, 1370, 722]);
+    if (shots) await page.screenshot({ path: `${shots}/cardio-track.png` });
+    const parts = await Promise.all(['.heart-box', '.zone-box', '.cardio-buttons'].map(box));
+    parts.forEach((a, i) => {
+      assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.width <= 1370 && a.y + a.height <= 722);
+      parts.slice(i + 1).forEach((b) => assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y));
+    });
+    const picture = () => page.evaluate(() => document.querySelector('#cardioTrack').toDataURL());
+    const before = await picture();
+    await run(2);
+    assert.notEqual(await picture(), before);
+    await page.click('#cardioToggle');
+    assert.ok(await page.isHidden('#cardioTrack') && await page.isVisible('#cardioLeft'));
+    await page.click('#cardioToggle');
+    await page.click('#endCardio');
+    assert.ok(await page.isHidden('#cardioTrack') && await page.isVisible('header nav'));
 
     // Race: heart rate overlays the track, after a ten second countdown by default.
     await page.click('[data-page=racePage]');

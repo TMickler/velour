@@ -161,8 +161,8 @@ th { color: #9da7b3; font-weight: 400; }
 #profile i { flex-basis: 0; background: #30587a; border-radius: 2px 2px 0 0; }
 #profile i.past { background: #30363d; }
 #profile i.now { background: #d29922; }
-#workoutView { position: relative; height: 240px; }
-#workoutTrack { width: 100%; height: 100%; border-radius: 10px; display: block; }
+#workoutView, #cardioView { position: relative; height: 240px; }
+#workoutTrack, #cardioTrack { width: 100%; height: 100%; border-radius: 10px; display: block; }
 #workoutHide { display: none; } /* only where the buttons lie over the view */
 [data-workout="on"] header nav, [data-workout="on"] #disconnect { display: none; }
 
@@ -213,9 +213,21 @@ th { color: #9da7b3; font-weight: 400; }
   [data-workout-track="on"] #workoutNote:not(:empty) { padding: 8px 12px; border-radius: 10px; background: rgba(13, 17, 23, 0.8); }
   [data-workout-track="on"][data-workout-buttons="off"] .controls, [data-workout-track="on"][data-workout-buttons="off"] #profile { display: none; }
   [data-workout-track="on"][data-workout-buttons="off"] #workoutNote { top: 8px; }
-  [data-workout-track="on"] header { position: absolute; bottom: 8px; left: 0; z-index: 4; padding: 8px; }
-  [data-workout-track="on"] header:has(#status[data-state="ok"]) { display: none; }
-  [data-workout-track="on"] #status { padding: 8px 12px; border-radius: 10px; background: rgba(13, 17, 23, 0.8); }
+  /* Cardio on the track: time in the zone top left, heart rate top right. */
+  [data-cardio-track="on"] #cardioPage { position: relative; max-width: none; margin: 0; padding: 0; overflow: hidden; }
+  [data-cardio-track="on"] #cardioView { position: absolute; inset: 0; height: auto; }
+  [data-cardio-track="on"] #cardioTrack { border-radius: 0; }
+  [data-cardio-track="on"] #cardioLive { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+  [data-cardio-track="on"] .heart-box, [data-cardio-track="on"] .zone-box { position: absolute; top: 8px; padding: 8px 14px; border-radius: 10px; background: rgba(13, 17, 23, 0.72); }
+  [data-cardio-track="on"] .heart-box { right: 8px; width: 260px; }
+  [data-cardio-track="on"] .zone-box { left: 8px; width: 300px; text-align: left; }
+  [data-cardio-track="on"] .now.huge b { font-size: 96px; }
+  [data-cardio-track="on"] .left b { font-size: 52px; font-variant-numeric: tabular-nums; }
+  [data-cardio-track="on"] .cardio-buttons { position: absolute; right: 8px; bottom: 8px; width: 320px; margin: 0; pointer-events: auto; }
+  [data-cardio-track="on"] .cardio-buttons button { font-size: 16px; padding-inline: 6px; }
+  [data-workout-track="on"] header, [data-cardio-track="on"] header { position: absolute; bottom: 8px; left: 0; z-index: 4; padding: 8px; }
+  [data-workout-track="on"] header:has(#status[data-state="ok"]), [data-cardio-track="on"] header:has(#status[data-state="ok"]) { display: none; }
+  [data-workout-track="on"] #status, [data-cardio-track="on"] #status { padding: 8px 12px; border-radius: 10px; background: rgba(13, 17, 23, 0.8); }
 
   /* Once the race is under way the view fills the screen, and the numbers lie on top of it. */
   [data-phase="riding"] #racePage, [data-phase="done"] #racePage { position: relative; padding: 0; overflow: hidden; }

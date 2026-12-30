@@ -1,10 +1,10 @@
 // Rider's-eye view of the 250 m track, drawn in perspective on a 2D canvas.
-import { lineOf, pedalTurn, rockOf } from './wander.js?v=38';
-import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=38';
-import * as mark from './markings.js?v=38';
-import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=38';
-import { drawSurface, whenPictureLoads } from './surface.js?v=38';
-import { placeRider } from './rider.js?v=38';
+import { lineOf, pedalTurn, rockOf } from './wander.js?v=39';
+import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=39';
+import * as mark from './markings.js?v=39';
+import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=39';
+import { drawSurface, whenPictureLoads } from './surface.js?v=39';
+import { placeRider } from './rider.js?v=39';
 
 const INNER = -0.5; // metres right of the rider's line: the inner edge of the track
 const OUTER = INNER + mark.TRACK_WIDTH; // the top of the banking
@@ -232,7 +232,7 @@ function drawRival(g, at, colour, tilt, crank) {
 
 // Your own handlebars and hands: a picture rendered by tools/cockpit.py.
 const cockpit = typeof Image === 'undefined' ? null : new Image();
-if (cockpit) cockpit.src = 'cockpit.webp?v=38';
+if (cockpit) cockpit.src = 'cockpit.webp?v=39';
 // The same picture after dark: dimmer and bluer, with the neon catching it from both sides.
 let dim = null;
 function cockpitAtNight() {

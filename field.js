@@ -1,15 +1,19 @@
 // A scratch race: you and a field of computer riders, all on one track, with drafting.
 // Pure, so it runs in Node tests.
-import * as sim from './sim.js?v=38';
+import * as sim from './sim.js?v=39';
 
 export const BIKE_M = 1.8; // front wheel to back wheel
 const EFFORT_SHOWN_S = 0.6; // a rider takes this long to get out of the saddle
 export const LANE_M = 0.9; // one rider's width up the banking
 const BESIDE_M = BIKE_M + 0.1; // closer than this, wheels overlap and riders must be side by side
 const SEE_M = 60; // a rider further ahead than this is a break, not a wheel to sit on
-const YOUR_TURN_S = 5; // on the front, before someone comes through to take over
+const YOUR_TURN_S = 3; // on the front, before someone comes through to take over
 const DRAFT_BUILDS_S = 1.5; // it takes a moment to settle into someone's shelter
 const DRAFT_FADES_S = 0.6;
+const WAIT_WITHIN_M = 25;
+const SETTLE_POWER = 0.8;
+const SWING_POWER = 0.5; // off the front, sitting up to drop back quickly
+const ATTACK_EVERY_S = 130; // for each rider with the legs for it, on average
 const LANES_PER_S = 2.2;
 const LANE_SHOWN_S = 0.35; // softens the start and end of a move, on screen only
 const EASY_LAP_M = 250; // ridden together before the race
@@ -56,7 +60,7 @@ export function createField({ watts, settings, count = 6, seed = Date.now(), rac
       wBal: wMax,
       peak: cp * from(2.3,3),
       sprintAt: from(120,280), // metres to go when it jumps
-      pullFor: from(12, 30), // seconds on the front before swinging off
+      pullFor: from(6, 14), // seconds on the front before swinging off
       mode: 'ride',
       timer: 0,
       watts: 0,
@@ -153,6 +157,16 @@ function setDrafts(field, dt) {
   }
 }
 
+// You have just lost the wheel, as happens when the leader changes. The pace settles until you are back on it,
+// but not once you are properly dropped.
+function comingBack(field) {
+  const you = field.you;
+  if (you.ride.finished || field.raceM - you.ride.d < SPRINT_M) return false;
+  const wheel = ahead(you, field.riders, (o) => o.mode !== 'swing' && !lapped(you, o));
+  const gap = wheel ? between(you, wheel) - BIKE_M : 0;
+  return gap > 2 && gap < WAIT_WITHIN_M;
+}
+
 // What a computer rider pushes this instant: wheel-sitting, pulls, attacks and the sprint.
 function decide(field, r, dt) {
   const { ride } = r;
@@ -178,13 +192,13 @@ function decide(field, r, dt) {
   }
   if (r.mode === 'swing') {
     // Drift up and back until the line has gone past, then join the back of it.
-    if (behind.length && r.timer < 25) return r.cp * 0.7;
+    if (behind.length && r.timer < 25) return r.cp * SWING_POWER;
     r.mode = 'ride';
     r.timer = 0;
   }
   // Now and then, someone with legs left tries to get away.
   const fresh = r.wBal > 0.7 * r.wMax;
-  if (fresh && toGo > 450 && toGo < field.raceM - 300 && field.rand() < dt / 200) {
+  if (fresh && toGo > 450 && toGo < field.raceM - 300 && field.rand() < dt / ATTACK_EVERY_S) {
     Object.assign(r, { mode: 'attack', timer: 0, attackFor: 8 + field.rand() * 8, attackPower: 1.45 + field.rand() * 0.2 });
     return Math.min(maxPower, r.cp * r.attackPower);
   }
@@ -194,9 +208,10 @@ function decide(field, r, dt) {
     if (r.mode !== 'lead') Object.assign(r, { mode: 'lead', timer: 0 });
     if (r.timer > r.pullFor && behind.length && toGo > 600) {
       Object.assign(r, { mode: 'swing', timer: 0 });
-      return r.cp * 0.7;
+      return r.cp * SWING_POWER;
     }
-    return r.cp * (0.98 + 0.1 * (ride.d / field.raceM)); // a short turn on the front can be above CP
+    const pull = r.cp * (0.98 + 0.1 * (ride.d / field.raceM)); // a short turn on the front can be above CP
+    return comingBack(field) ? pull * SETTLE_POWER : pull;
   }
   // Your turn on the front is short: then whoever is on your wheel comes through.
   if (wheel.you && !lapped(wheel, r) && !ahead(wheel, field.riders, (o) => between(wheel, o) < SEE_M && !lapped(wheel, o))) {
@@ -222,7 +237,7 @@ function decide(field, r, dt) {
 // wheel you are kept HOLD_M behind it: given up to 30% more than you push, or held back as if leaning on
 // the pedals. Push harder than the field's typical power for a moment and it lets go, so all of it counts.
 const HOLD_M = 1;
-const HOLD_WITHIN_M = 8;
+const HOLD_WITHIN_M = 12;
 const HOLD_BACK_W = 150;
 export const PASS_AT = 1.08; // times the field's typical power, to come past
 const SETTLE_AT = 1.02; // and to settle back onto a wheel

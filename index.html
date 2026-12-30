@@ -40,7 +40,7 @@
   </script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=38">
+  <link rel="stylesheet" href="style.css?v=39">
 </head>
 <body data-phase="setup">
   <div id="crash" role="alert" hidden></div>
@@ -236,18 +236,27 @@
         </select>
       </label>
       <p id="zoneInfo"></p>
+      <label>Show the track while riding <input type="checkbox" class="on-track"></label>
       <button id="startCardio" disabled>Start</button>
       <p id="cardioDone" role="status"></p>
       <p class="small">Zones are a general guide, not medical advice. If you do not know your maximum, 220 minus your age is a rough start.</p>
     </div>
+    <div id="cardioView" hidden><canvas id="cardioTrack"></canvas></div>
     <div id="cardioLive" hidden>
-      <p id="cardioTarget"></p>
-      <p class="now huge"><b class="bpm">--</b> bpm</p>
+      <div class="heart-box">
+        <p id="cardioTarget"></p>
+        <p class="now huge"><b class="bpm">--</b> bpm</p>
+      </div>
+      <div class="zone-box">
       <p id="cardioCue" role="status"></p>
       <p class="left"><b id="cardioLeft"></b> left in zone</p>
       <progress id="cardioBar" max="1" value="0"></progress>
       <p>Total time <b id="cardioTotal"></b></p>
-      <button id="endCardio" class="secondary">End session</button>
+      </div>
+      <div class="row cardio-buttons">
+        <button id="cardioToggle" class="secondary">Track view</button>
+        <button id="endCardio" class="secondary">End session</button>
+      </div>
     </div>
   </main>
 
@@ -326,15 +335,15 @@
     </details>
   </main>
 
-  <script type="module" src="ride.js?v=38"></script>
-  <script type="module" src="app.js?v=38"></script>
-  <script type="module" src="intervals.js?v=38"></script>
-  <script type="module" src="progress.js?v=38"></script>
-  <script type="module" src="cardio.js?v=38"></script>
-  <script type="module" src="backup.js?v=38"></script>
-  <script type="module" src="training.js?v=38"></script>
-  <script type="module" src="update.js?v=38"></script>
-  <script type="module" src="launches.js?v=38"></script>
+  <script type="module" src="ride.js?v=39"></script>
+  <script type="module" src="app.js?v=39"></script>
+  <script type="module" src="intervals.js?v=39"></script>
+  <script type="module" src="progress.js?v=39"></script>
+  <script type="module" src="cardio.js?v=39"></script>
+  <script type="module" src="backup.js?v=39"></script>
+  <script type="module" src="training.js?v=39"></script>
+  <script type="module" src="update.js?v=39"></script>
+  <script type="module" src="launches.js?v=39"></script>
   <script>
     // Remove the offline worker earlier versions installed (see sw.js). Only ours: other apps share this origin.
     navigator.serviceWorker?.getRegistration().then((r) => {

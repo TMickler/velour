@@ -8,13 +8,13 @@ const trait = (rider, n) => {
   return x - Math.floor(x);
 };
 
-export const MOST_M = 0.2; // nobody strays further than this from their lane: bikes side by side are 0.9 m apart
+export const MOST_M = 0.26; // nobody strays further than this from their lane: bikes side by side are 0.9 m apart
 
 // Metres up the track from the lane's middle: a slow drift round the lap, a wander, and small corrections.
 export function lineOf(rider, d) {
   const loose = 0.45 + 0.55 * trait(rider, 0); // some are tidier than others
   const wave = (n, metres, size) => size * Math.sin((d / (metres * (0.85 + 0.3 * trait(rider, n)))) * TURN + trait(rider, n + 10) * TURN);
-  return loose * (wave(1, 110, 0.09) + wave(2, 38, 0.07) + wave(3, 13, 0.03));
+  return loose * (wave(1, 110, 0.10) + wave(2, 38, 0.10) + wave(3, 15, 0.045));
 }
 
 // Metres ridden per turn of the pedals.
@@ -26,7 +26,7 @@ export const pedalTurn = (rider, d) => d / gearOf(rider) + trait(rider, 5);
 // Radians the bike is tipped to the left by the rider's own movement. `effort` is power over what they can sustain:
 // quiet when cruising, thrown from side to side in a sprint.
 export function rockOf(rider, d, effort = 1) {
-  const hard = Math.min(1, Math.max(0, (effort - 1.1) / 0.9));
-  const size = 0.006 + 0.008 * trait(rider, 6) + hard * (0.05 + 0.035 * trait(rider, 7));
+  const hard = Math.min(1, Math.max(0, (effort - 0.95) / 0.85));
+  const size = 0.016 + 0.014 * trait(rider, 6) + hard * (0.085 + 0.05 * trait(rider, 7));
   return size * Math.sin(pedalTurn(rider, d) * TURN);
 }
