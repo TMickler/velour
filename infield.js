@@ -1,7 +1,8 @@
 // The people and kit in the middle of the track, as 3D models: coaches, team tents, benches and parked bikes.
 // What stands where comes from infieldItems in scenery.js, which also has the plain drawings.
-import { Mesh, FLOATS, placeRider } from './rider.js?v=36';
-import { infieldItems } from './scenery.js?v=36';
+import { LIGHTS } from './night.js?v=37';
+import { Mesh, FLOATS, placeRider } from './rider.js?v=37';
+import { infieldItems } from './scenery.js?v=37';
 
 const FLOOR = -0.3; // the infield floor, as in surface.js
 const TRACKSIDE_Y = 25.5; // where riders pass along the straights
@@ -249,11 +250,11 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 in vec3 vPos, vNormal, vColour, vPart;
 uniform vec3 uEye, uSun;
+uniform float uNight;
 uniform sampler2D uNoise, uLaps;
 out vec4 colour;
-const vec3 SUNLIGHT = vec3(1.0, 0.93, 0.80) * 1.55;
-const vec3 SKYLIGHT = vec3(0.60, 0.61, 0.64) * 0.92;
-const vec3 BOUNCE = vec3(0.30, 0.32, 0.34) * 0.75; // off the concrete
+${LIGHTS}
+#define BOUNCE (vec3(0.30, 0.32, 0.34) * mix(0.75, 0.25, uNight)) // off the concrete
 void main() {
   vec3 V = normalize(uEye - vPos), N = normalize(vNormal);
   bool back = dot(N, V) < 0.0;
@@ -271,7 +272,11 @@ void main() {
   vec3 R = reflect(-V, N);
   bool shiny = vPart.x > 15.5 && vPart.z < 0.5;
   c += SUNLIGHT * pow(max(dot(R, uSun), 0.0), shiny ? 40.0 : 12.0) * (shiny ? 0.30 : 0.05);
-  c = mix(c, vec3(0.60, 0.72, 0.86), 1.0 - exp(-length(uEye - vPos) * 0.0016));
+  c = mix(c, HAZE, 1.0 - exp(-length(uEye - vPos) * 0.0016));
+  c *= 1.0 - 0.3 * uNight; // the floodlights are aimed at the track
+  if (back && height > 1.9) c += base * vec3(1.0, 0.72, 0.42) * 0.9 * uNight; // a lamp in each tent
+  if (vPart.z > 0.5) c = mix(c, base * 0.95, uNight); // the lap board lights up
+  c += mix(CYAN, PINK, smoothstep(-0.4, 0.4, N.x)) * pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.30 * uNight;
   c = c / (1.0 + max(c - 0.75, 0.0));
   colour = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
 }`;
@@ -279,7 +284,7 @@ void main() {
 export function createInfield(gl, { compile, sun, noiseUnit, lapsUnit }) {
   const program = compile(VERTEX, FRAGMENT);
   if (!program) return null;
-  const uniform = Object.fromEntries(['uView', 'uEye', 'uSun', 'uTime', 'uPalette', 'uNoise', 'uLaps'].map((n) => [n, gl.getUniformLocation(program, n)]));
+  const uniform = Object.fromEntries(['uView', 'uEye', 'uSun', 'uTime', 'uNight', 'uPalette', 'uNoise', 'uLaps'].map((n) => [n, gl.getUniformLocation(program, n)]));
   const { scene, bikes, shadows } = layOut(sun);
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
@@ -319,11 +324,12 @@ export function createInfield(gl, { compile, sun, noiseUnit, lapsUnit }) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   };
-  const draw = (view, eye, laps) => {
+  const draw = (view, eye, laps, night) => {
     if (laps !== shown) write(laps);
     gl.useProgram(program);
     gl.uniformMatrix4fv(uniform.uView, false, view);
     gl.uniform3f(uniform.uEye, eye.x, eye.y, eye.z);
+    gl.uniform1f(uniform.uNight, night ? 1 : 0);
     gl.uniform1f(uniform.uTime, (performance.now() / 1000) % 1000);
     gl.bindVertexArray(vao);
     gl.drawElements(gl.TRIANGLES, scene.index.length, gl.UNSIGNED_INT, 0);

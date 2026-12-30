@@ -1,15 +1,15 @@
 // The race screen: controls the ride, draws the track, stores the best ride.
-import * as sim from './sim.js?v=36';
-import * as trainer from './control.js?v=36';
-import { getFtp } from './ftp.js?v=36';
-import * as mark from './markings.js?v=36';
-import { drawRiderView, onCockpit } from './view3d.js?v=36';
-import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=36';
-import { addEntry, adoptRides, keepRide, seedHistory } from './history.js?v=36';
-import * as pack from './field.js?v=36';
-import * as sound from './sound.js?v=36';
-import { stats as picture } from './surface.js?v=36';
-import * as ending from './finish.js?v=36';
+import * as sim from './sim.js?v=37';
+import * as trainer from './control.js?v=37';
+import { getFtp } from './ftp.js?v=37';
+import * as mark from './markings.js?v=37';
+import { drawRiderView, onCockpit } from './view3d.js?v=37';
+import { say, spokenTime, speechOn, setSpeech } from './speech.js?v=37';
+import { addEntry, adoptRides, keepRide, seedHistory } from './history.js?v=37';
+import * as pack from './field.js?v=37';
+import * as sound from './sound.js?v=37';
+import { stats as picture } from './surface.js?v=37';
+import * as ending from './finish.js?v=37';
 
 const BOARD_EARLY_M = 50; // how far before the line the coach's lap board changes
 
@@ -21,6 +21,7 @@ const RACE_KEY = 'velour.race';
 const SETTINGS_KEY = 'velour.settings';
 const NUMBERS_KEY = 'velour.numbers';
 const VIEW_KEY = 'velour.view';
+const LIGHTS_KEY = 'velour.lights';
 const COUNTDOWN_KEY = 'velour.countdown';
 const STALE_MS = 3000;
 const FEEL_KEY = 'velour.feel';
@@ -489,7 +490,7 @@ function drawTrack() {
       kmh: ((field?.you.ride.v ?? shown.v ?? 0) * 3.6).toFixed(1),
       share: (Number(watts) || 0) / getFtp(),
     };
-    drawRiderView(g, width, height, youD, { live, riders, label: rolling ? null : viewLabel(shown.d, rivalD, rivalColour), lapsToGo, offset: field ? 0.4 + field.you.laneShown * pack.LANE_M : 0.4 });
+    drawRiderView(g, width, height, youD, { night: $('lights').value === 'night', live, riders, label: rolling ? null : viewLabel(shown.d, rivalD, rivalColour), lapsToGo, offset: field ? 0.4 + field.you.laneShown * pack.LANE_M : 0.4 });
     return;
   }
 
@@ -821,6 +822,19 @@ $('countdown').addEventListener('change', () => {
   }
 });
 loadSettings();
+try {
+  if (localStorage.getItem(LIGHTS_KEY) === 'day') $('lights').value = 'day';
+} catch {
+  // keep the default
+}
+$('lights').addEventListener('change', () => {
+  drawTrack();
+  try {
+    localStorage.setItem(LIGHTS_KEY, $('lights').value);
+  } catch {
+    // not remembered
+  }
+});
 try {
   if (localStorage.getItem(NUMBERS_KEY) === 'false') setNumbers(false);
   setView(localStorage.getItem(VIEW_KEY) === 'overhead');

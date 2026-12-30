@@ -4,6 +4,7 @@
 // The model is in metres: x forward, y to the rider's right, z up, with the tyres on the boards and the pedals
 // turning about x = 0. The body, bike and wheels are one mesh. The legs are made once for each step of a pedal
 // stroke, and each rider is drawn with the step that is nearest.
+import { LIGHTS } from './night.js?v=37';
 export const FLOATS = 8; // position, normal, material, place along the part
 const STEPS = 36; // to a turn of the pedals
 const BB = [0, 0, 0.285]; // the middle of the cranks
@@ -242,14 +243,13 @@ in vec3 vLocal, vWorld, vNormal, vFlat;
 in vec2 vPart;
 uniform mat4 uModel;
 uniform vec3 uEye, uSun, uColour, uSkin;
-uniform float uSpin, uNumber, uRidden;
+uniform float uSpin, uNumber, uRidden, uNight;
 uniform sampler2D uNoise, uPrint;
 out vec4 colour;
-const vec3 SUNLIGHT = vec3(1.0, 0.93, 0.80) * 1.55;
-const vec3 SKYLIGHT = vec3(0.60, 0.61, 0.64) * 0.92;
-const vec3 BOUNCE = vec3(0.62, 0.42, 0.22) * 0.62; // light coming back up off the timber
+${LIGHTS}
+#define BOUNCE (vec3(0.62, 0.42, 0.22) * mix(0.62, 0.30, uNight)) // light coming back up off the timber
 
-vec3 sky(vec3 r) { return mix(vec3(0.62, 0.76, 0.92), vec3(0.10, 0.27, 0.62), pow(clamp(r.z, 0.0, 1.0), 0.6)); }
+vec3 sky(vec3 r) { return mix(mix(vec3(0.62, 0.76, 0.92), DUSK_LOW, uNight), mix(vec3(0.10, 0.27, 0.62), DUSK_HIGH, uNight), pow(clamp(r.z, 0.0, 1.0), 0.6)); }
 float edge(float at, float x) { float w = max(fwidth(x), 1e-5); return clamp((x - at) / w + 0.5, 0.0, 1.0); }
 
 void main() {
@@ -261,7 +261,7 @@ void main() {
   vec3 second = luma > 0.35 ? vec3(0.030, 0.045, 0.10) : vec3(0.80); // trim that shows up against the kit
   vec3 base = dark;
   float gloss = 0.04, tight = 24.0, sheen = 0.0, wrinkle = 0.0;
-  float ao = 1.0;
+  float ao = 1.0, glow = 0.0;
 
   if (part == ${M.skin}) { base = uSkin; gloss = 0.05; tight = 18.0; sheen = 0.15; }
   else if (part == ${M.suit}) {
@@ -307,17 +307,20 @@ void main() {
     gloss = 0.05; tight = 140.0;
   } else if (part == ${M.rubber}) {
     base = mix(vec3(0.42, 0.27, 0.13), vec3(0.030), edge(0.319, along)); // tan walls
+    glow = (1.0 - edge(0.317, along)) * 0.9;
     gloss = 0.02; tight = 10.0;
   } else if (part == ${M.disc}) {
     base = vec3(0.022, 0.023, 0.026);
     float a = atan(p.z - 0.335, p.x + 0.39);
     if (p.x < 0.0) base = mix(base, uColour * 0.8, edge(0.262, along) * (1.0 - edge(0.276, along)));
+    if (p.x < 0.0) glow = edge(0.258, along) * (1.0 - edge(0.282, along));
     gloss = 0.05; tight = 60.0;
   } else if (part == ${M.spokes}) {
     float a = atan(p.z - 0.335, p.x - 0.585) + uSpin;
     float r = length(p.xz - vec2(0.585, 0.335));
     if (abs(fract(a * 5.0 / 6.2831853) - 0.5) * 6.2831853 / 5.0 * r > 0.017 + 0.10 * pow(max(0.0, r - 0.17), 1.5)) discard;
     base = vec3(0.022, 0.023, 0.026); gloss = 0.05; tight = 60.0;
+    glow = 0.5 * smoothstep(0.20, 0.27, r);
   } else if (part == ${M.shoe}) { base = mix(vec3(0.80), dark, 1.0 - edge(-0.55, n.z)); gloss = 0.05; tight = 70.0; }
   else if (part == ${M.metal}) { base = vec3(0.30, 0.30, 0.31); gloss = 0.35; tight = 40.0; }
   else if (part == ${M.hair}) { base = vec3(0.020, 0.013, 0.009); }
@@ -356,7 +359,14 @@ void main() {
   c = mix(c, seen * ao, f * (tight > 30.0 ? 1.0 : 0.5));
   c += SUNLIGHT * pow(max(dot(R, uSun), 0.0), tight) * (gloss * 6.0) * shaded * (tight > 50.0 ? 2.2 : 0.5);
   c += base * sheen * pow(1.0 - facing, 3.0) * around;
-  c = mix(c, vec3(0.60, 0.72, 0.86), 1.0 - exp(-length(uEye - vWorld) * 0.0016));
+  c = mix(c, HAZE, 1.0 - exp(-length(uEye - vWorld) * 0.0016));
+  if (uNight > 0.5) {
+    // Neon: light from the fence catching their edges, and glowing rims in their own colour.
+    vec3 kit = uColour / max(max(uColour.r, uColour.g), max(uColour.b, 0.01));
+    vec3 edge_ = mix(CYAN, PINK, smoothstep(-0.5, 0.5, dot(N, normalize(mat3(uModel) * vec3(0.0, 1.0, 0.0)))));
+    c += edge_ * pow(1.0 - facing, 3.0) * 0.55 * ao;
+    c += kit * glow * uRidden * 1.6;
+  }
   c = c / (1.0 + max(c - 0.75, 0.0));
   colour = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
 }`;
@@ -400,7 +410,7 @@ export function placeRider(at, ahead, roll) {
 export function createRiders(gl, { compile, upload, sun, noiseUnit, printUnit }) {
   const program = compile(VERTEX, FRAGMENT);
   if (!program) return null;
-  const uniform = Object.fromEntries(['uView', 'uModel', 'uEye', 'uSun', 'uColour', 'uSkin', 'uSpin', 'uNumber', 'uRidden', 'uNoise', 'uPrint'].map((n) => [n, gl.getUniformLocation(program, n)]));
+  const uniform = Object.fromEntries(['uView', 'uModel', 'uEye', 'uSun', 'uColour', 'uSkin', 'uSpin', 'uNumber', 'uRidden', 'uNight', 'uNoise', 'uPrint'].map((n) => [n, gl.getUniformLocation(program, n)]));
   const store = (data, index, stride = 0) => {
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
@@ -437,8 +447,9 @@ export function createRiders(gl, { compile, upload, sun, noiseUnit, printUnit })
 
   // `riders`: [{ model, colour, number, d, turn }], d being metres ridden, which turns the wheels, and `turn` how many
   // times the pedals have gone round. Without a d it is a parked bike with nobody on it.
-  return function draw(view, eye, riders) {
+  return function draw(view, eye, riders, night) {
     gl.useProgram(program);
+    gl.uniform1f(uniform.uNight, night ? 1 : 0);
     gl.uniformMatrix4fv(uniform.uView, false, view);
     gl.uniform3f(uniform.uEye, eye.x, eye.y, eye.z);
     for (const { model, colour, number, d, turn } of riders) {

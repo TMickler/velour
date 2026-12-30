@@ -1,6 +1,6 @@
 // A scratch race: you and a field of computer riders, all on one track, with drafting.
 // Pure, so it runs in Node tests.
-import * as sim from './sim.js?v=36';
+import * as sim from './sim.js?v=37';
 
 export const BIKE_M = 1.8; // front wheel to back wheel
 const EFFORT_SHOWN_S = 0.6; // a rider takes this long to get out of the saddle
@@ -42,21 +42,21 @@ function random(seed) {
 // `watts` is the field's typical sustainable power. Rider 0 is you.
 export function createField({ watts, settings, count = 6, seed = Date.now(), raceM = sim.RACE_M }) {
   const rand = random(seed);
-  const between = (low, high) => low + (high - low) * rand();
+  const from = (low, high) => low + (high - low) * rand();
   const riders = [{ name: 'You', colour: '#f85149', you: true, ride: sim.createRide(settings, raceM) }];
   for (let i = 0; i < count; i += 1) {
-    const cp = watts * between(0.92, 1.08);
-    const wMax = between(12000, 18000);
+    const cp = watts * from(0.92, 1.08);
+    const wMax = from(12000, 18000);
     riders.push({
       name: NAMES[i % NAMES.length],
       colour: COLOURS[i % COLOURS.length],
-      ride: sim.createRide({ riderKg: between(62, 82), bikeKg: 8, cda: between(0.22, 0.26) }, raceM),
+      ride: sim.createRide({ riderKg: from(62, 82), bikeKg: 8, cda: from(0.22, 0.26) }, raceM),
       cp,
       wMax,
       wBal: wMax,
-      peak: cp * between(2.3,3),
-      sprintAt: between(120,280), // metres to go when it jumps
-      pullFor: between(12, 30), // seconds on the front before swinging off
+      peak: cp * from(2.3,3),
+      sprintAt: from(120,280), // metres to go when it jumps
+      pullFor: from(12, 30), // seconds on the front before swinging off
       mode: 'ride',
       timer: 0,
       watts: 0,
@@ -89,31 +89,46 @@ export function rollUp(field, left) {
   }
 }
 
+// Metres from r to o the short way round the track, whoever has ridden more laps: over 0 is in front.
+const LAP = sim.LAP_M;
+export const between = (r, o) => ((((o.pos - r.pos + LAP / 2) % LAP) + LAP) % LAP) - LAP / 2;
+// A lap or more down on r: in the way, but not someone to race or to follow.
+const lapped = (r, o) => o.pos < r.pos - LAP / 2;
+
 const ahead = (r, others, test) => {
   let best = null;
   for (const o of others) {
-    if (o !== r && o.pos > r.pos && test(o) && (!best || o.pos < best.pos)) best = o;
+    if (o !== r && between(r, o) > 0 && test(o) && (!best || between(r, o) < between(r, best))) best = o;
   }
   return best;
 };
 
+// Everyone from front to back. On a loop that starts after the biggest gap.
+function inOrder(riders) {
+  const spot = (r) => ((r.pos % LAP) + LAP) % LAP;
+  const order = [...riders].sort((a, b) => spot(b) - spot(a) || b.pos - a.pos);
+  const room = order.map((r, i) => (i ? spot(order[i - 1]) - spot(r) : spot(order.at(-1)) + LAP - spot(r)));
+  const first = room.indexOf(Math.max(...room));
+  return [...order.slice(first), ...order.slice(0, first)];
+}
+
 // Side by side when wheels overlap: whoever is further back moves up the track.
 function placeLanes(field, dt) {
-  const order = [...field.riders].sort((a, b) => b.pos - a.pos);
+  const order = inOrder(field.riders);
   const placed = [];
   for (const r of order) {
     let lane = r.mode === 'swing' ? 2 : 0;
     // Never drop down onto a rider who is alongside.
     for (const o of order) {
-      if (o !== r && Math.abs(o.pos - r.pos) < BESIDE_M && o.laneNow < r.laneNow - 0.1) {
+      if (o !== r && Math.abs(between(r, o)) < BESIDE_M && o.laneNow < r.laneNow - 0.1) {
         lane = Math.max(lane, Math.ceil(o.laneNow + 0.9));
       }
     }
     // Look a moment ahead too, so a rider closing fast moves out before the wheels touch.
     const clash = (o) => {
-      const now = o.pos - r.pos;
+      const now = between(r, o);
       const soon = now + (o.ride.v - r.ride.v) * 0.8;
-      return Math.abs(now) < BESIDE_M || (now > 0 && soon < BESIDE_M && !(r.you && now > BESIDE_M && !passing(field)));
+      return Math.abs(now) < BESIDE_M || (now > 0 && soon < BESIDE_M && !(r.you && now > BESIDE_M && !passing(field) && !lapped(r, o)));
     };
     while (placed.some((o) => clash(o) && Math.abs(o.lane - lane) < 0.9)) lane += 1;
     r.lane = lane;
@@ -131,8 +146,8 @@ function setDrafts(field, dt) {
     let target = 1;
     if (front) {
       let inLine = 1;
-      for (let x = front, next; (next = ahead(x, field.riders, sameLane)) && next.pos - BIKE_M - x.pos < 3; x = next) inLine += 1;
-      target = draftFactor(front.pos - BIKE_M - r.pos, inLine);
+      for (let x = front, next; (next = ahead(x, field.riders, sameLane)) && between(x, next) - BIKE_M < 3; x = next) inLine += 1;
+      target = draftFactor(between(r, front) - BIKE_M, inLine);
     }
     r.draft += ((target - r.draft) * dt) / (target < r.draft ? DRAFT_BUILDS_S : DRAFT_FADES_S);
   }
@@ -144,8 +159,8 @@ function decide(field, r, dt) {
   const toGo = field.raceM - ride.d;
   const maxPower = r.cp + (r.wBal / r.wMax) * (r.peak - r.cp);
   // Riders alongside count too, so whoever is a little behind drops in line rather than riding abreast.
-  const wheel = ahead(r, field.riders, (o) => o.mode !== 'swing' && o.pos - r.pos < SEE_M && !o.ride.finished);
-  const behind = field.riders.filter((o) => o !== r && o.pos < r.pos && r.pos - o.pos < 6 && o.mode !== 'swing');
+  const wheel = ahead(r, field.riders, (o) => o.mode !== 'swing' && between(r, o) < SEE_M && !o.ride.finished && !lapped(r, o));
+  const behind = field.riders.filter((o) => o !== r && between(r, o) < 0 && between(r, o) > -6 && !lapped(r, o) && o.mode !== 'swing');
   r.timer += dt;
 
   if (toGo <= r.sprintAt) {
@@ -158,7 +173,7 @@ function decide(field, r, dt) {
   }
   if (r.mode === 'relieve') {
     // Coming through to take over from you: keep at it until there is a wheel for you to sit on.
-    if (r.pos < field.you.pos + BIKE_M + 0.3 && r.timer < 12) return Math.min(maxPower, r.cp * 1.4);
+    if (between(field.you, r) < BIKE_M + 0.3 && r.timer < 12) return Math.min(maxPower, r.cp * 1.4);
     r.mode = 'ride';
   }
   if (r.mode === 'swing') {
@@ -184,7 +199,7 @@ function decide(field, r, dt) {
     return r.cp * (0.98 + 0.1 * (ride.d / field.raceM)); // a short turn on the front can be above CP
   }
   // Your turn on the front is short: then whoever is on your wheel comes through.
-  if (wheel.you && !ahead(wheel, field.riders, (o) => o.pos - wheel.pos < SEE_M)) {
+  if (wheel.you && !lapped(wheel, r) && !ahead(wheel, field.riders, (o) => between(wheel, o) < SEE_M && !lapped(wheel, o))) {
     if (r.mode !== 'wait') Object.assign(r, { mode: 'wait', timer: 0 });
     const coming = field.riders.some((o) => o.mode === 'relieve');
     if (r.timer > YOUR_TURN_S && !coming && !field.pushing) { // you keep the front for as long as you push
@@ -195,7 +210,7 @@ function decide(field, r, dt) {
     Object.assign(r, { mode: 'ride', timer: 0 });
   }
   // Hold half a metre off the wheel ahead; close bigger gaps briskly but within reason.
-  const gap = wheel.pos - BIKE_M - r.pos;
+  const gap = between(r, wheel) - BIKE_M;
   // Alongside: ease off a little and slot in behind. Otherwise close up to the wheel.
   const target = gap < 0 ? wheel.ride.v - 0.4 : wheel.ride.v + Math.max(-1.5, Math.min(gap > 5 ? 3 : 1.5, (gap - 0.6) * 0.6));
   const want = sim.powerFor(ride.v, target, 1.5, ride.settings, r.draft);
@@ -223,8 +238,8 @@ function feelPush(field, watts, dt) {
 function holdWheel(field, watts) {
   const you = field.you;
   if (watts <= 0) return watts;
-  const wheel = ahead(you, field.riders, (o) => o.mode !== 'swing' && !o.ride.finished && o.pos - you.pos > BIKE_M - 0.3);
-  const gap = wheel ? wheel.pos - BIKE_M - you.pos : Infinity;
+  const wheel = ahead(you, field.riders, (o) => o.mode !== 'swing' && !o.ride.finished && !lapped(you, o) && between(you, o) > BIKE_M - 0.3);
+  const gap = wheel ? between(you, wheel) - BIKE_M : Infinity;
   if (gap > HOLD_WITHIN_M) return watts;
   const target = wheel.ride.v + Math.max(-0.6, Math.min(1, (gap - HOLD_M) * 0.5));
   const want = sim.powerFor(you.ride.v, target, 1.5, you.ride.settings, you.draft);

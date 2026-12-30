@@ -40,7 +40,7 @@
   </script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=36">
+  <link rel="stylesheet" href="style.css?v=37">
 </head>
 <body data-phase="setup">
   <div id="crash" role="alert" hidden></div>
@@ -118,6 +118,12 @@
           <label id="rivalTimeRow">Its finish time <b id="rivalTime"></b></label>
           <p id="fieldHint" hidden></p>
         </div>
+        <label>Track
+          <select id="lights">
+            <option value="night" selected>Night, under the lights</option>
+            <option value="day">Day</option>
+          </select>
+        </label>
         <label>Trainer feel
           <select id="feel">
             <option value="light">Light</option>
@@ -311,15 +317,15 @@
     </details>
   </main>
 
-  <script type="module" src="ride.js?v=36"></script>
-  <script type="module" src="app.js?v=36"></script>
-  <script type="module" src="intervals.js?v=36"></script>
-  <script type="module" src="progress.js?v=36"></script>
-  <script type="module" src="cardio.js?v=36"></script>
-  <script type="module" src="backup.js?v=36"></script>
-  <script type="module" src="training.js?v=36"></script>
-  <script type="module" src="update.js?v=36"></script>
-  <script type="module" src="launches.js?v=36"></script>
+  <script type="module" src="ride.js?v=37"></script>
+  <script type="module" src="app.js?v=37"></script>
+  <script type="module" src="intervals.js?v=37"></script>
+  <script type="module" src="progress.js?v=37"></script>
+  <script type="module" src="cardio.js?v=37"></script>
+  <script type="module" src="backup.js?v=37"></script>
+  <script type="module" src="training.js?v=37"></script>
+  <script type="module" src="update.js?v=37"></script>
+  <script type="module" src="launches.js?v=37"></script>
   <script>
     // Remove the offline worker earlier versions installed (see sw.js). Only ours: other apps share this origin.
     navigator.serviceWorker?.getRegistration().then((r) => {

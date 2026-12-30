@@ -1,10 +1,10 @@
 // Rider's-eye view of the 250 m track, drawn in perspective on a 2D canvas.
-import { lineOf, pedalTurn, rockOf } from './wander.js?v=36';
-import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=36';
-import * as mark from './markings.js?v=36';
-import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=36';
-import { drawSurface, whenPictureLoads } from './surface.js?v=36';
-import { placeRider } from './rider.js?v=36';
+import { lineOf, pedalTurn, rockOf } from './wander.js?v=37';
+import { trackPoint, LAP_M, STRAIGHT_M, BEND_R } from './sim.js?v=37';
+import * as mark from './markings.js?v=37';
+import { drawSky, drawStand, drawItem, infieldItems, SUN } from './scenery.js?v=37';
+import { drawSurface, whenPictureLoads } from './surface.js?v=37';
+import { placeRider } from './rider.js?v=37';
 
 const INNER = -0.5; // metres right of the rider's line: the inner edge of the track
 const OUTER = INNER + mark.TRACK_WIDTH; // the top of the banking
@@ -232,7 +232,28 @@ function drawRival(g, at, colour, tilt, crank) {
 
 // Your own handlebars and hands: a picture rendered by tools/cockpit.py.
 const cockpit = typeof Image === 'undefined' ? null : new Image();
-if (cockpit) cockpit.src = 'cockpit.webp?v=36';
+if (cockpit) cockpit.src = 'cockpit.webp?v=37';
+// The same picture after dark: dimmer and bluer, with the neon catching it from both sides.
+let dim = null;
+function cockpitAtNight() {
+  if (dim) return dim;
+  dim = Object.assign(document.createElement('canvas'), { width: cockpit.naturalWidth, height: cockpit.naturalHeight });
+  const g = dim.getContext('2d');
+  const { width, height } = dim;
+  g.drawImage(cockpit, 0, 0);
+  const over = (mode, colours) => {
+    const across = g.createLinearGradient(0, 0, width, 0);
+    colours.forEach((c, i) => across.addColorStop(i / (colours.length - 1), c));
+    g.globalCompositeOperation = mode;
+    g.fillStyle = across;
+    g.fillRect(0, 0, width, height);
+  };
+  over('multiply', ['#5f86c8', '#7d78a8', '#b0669c']);
+  over('color-dodge', ['#0b3a52', '#120c1c', '#4a0c33']);
+  g.globalCompositeOperation = 'destination-in'; // both filled the empty parts too
+  g.drawImage(cockpit, 0, 0);
+  return dim;
+}
 export const onCockpit = (redraw) => {
   cockpit?.addEventListener('load', redraw);
   whenPictureLoads(redraw);
@@ -267,7 +288,7 @@ function drawScreen(g, w, top, live) {
   text(live.kmh, 0.5, 0.88, 0.25, '#c3cdd8', 600);
 }
 
-function drawBike(g, width, height, d, tilt, live) {
+function drawBike(g, width, height, d, tilt, live, night) {
   if (!cockpit?.naturalWidth) return;
   const u = Math.min(width, height * 1.5);
   const w = u * 0.94 * 1.35; // wider than the view, so the arms run off the sides
@@ -277,16 +298,21 @@ function drawBike(g, width, height, d, tilt, live) {
   // Rocking a little with each stroke, and more the harder you push.
   const rock = 0.004 + 0.016 * Math.min(1, Math.max(0, ((live?.share ?? 0) - 1) / 1.2));
   g.rotate(tilt + rock * Math.sin((d * 2 * Math.PI) / M_PER_TURN));
-  g.drawImage(cockpit, -w / 2, top, w, (w * cockpit.naturalHeight) / cockpit.naturalWidth);
+  g.drawImage(night ? cockpitAtNight() : cockpit, -w / 2, top, w, (w * cockpit.naturalHeight) / cockpit.naturalWidth);
   if (live) drawScreen(g, w, top, live);
   g.restore();
 }
 
+// The track is a loop: a rider a lap up or down is still on it. Their distance, moved by whole laps to be in front of
+// someone at `d`, or just behind.
+export const roundTo = (theirs, d) => d + LAST_SEEN_M + ((((theirs - d - LAST_SEEN_M) % LAP_M) + LAP_M) % LAP_M);
+const light3 = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
+
 // Distances are metres ridden since the start; offsets are metres up the track from the racing line.
 // `riders`: [{ d, offset, colour, effort }], effort being power over what they can sustain. `live` as in drawScreen. `label`: { text, colour } shown at the top, or null.
-export function drawRiderView(g, width, height, d, { riders = [], label = null, lapsToGo = 8, offset = 0.4, live = null } = {}) {
+export function drawRiderView(g, width, height, d, { riders = [], label = null, lapsToGo = 8, offset = 0.4, live = null, night = false } = {}) {
   offset += lineOf(YOU, d) * 0.4; // you wander too, though gently: it is your eyes that move
-  riders = riders.map((r, i) => ({ ...r, lane: r.offset, offset: r.offset + lineOf(i, r.d) }));
+  riders = riders.map((r, i) => ({ ...r, real: r.d, d: roundTo(r.d, d), lane: r.offset, offset: r.offset + lineOf(i, r.d) }));
   const { project, eye, fx, fy, horizon, focal, heading } = camera(d, width, height, offset);
   // A rider's head tips with the bike, so much of the banking reads as a tilted horizon.
   const lean = bankAt(d) * 0.55;
@@ -320,18 +346,18 @@ export function drawRiderView(g, width, height, d, { riders = [], label = null, 
   const seen = riders.flatMap((rider, number) => {
     if (rider.d < d + LAST_SEEN_M || rider.d > first + ahead) return [];
     const at = surfacePoint(rider.d, rider.offset);
-    const to = surfacePoint(rider.d + 0.5, rider.lane + lineOf(number, rider.d + 0.5));
-    const from = surfacePoint(rider.d - 0.5, rider.lane + lineOf(number, rider.d - 0.5));
-    const roll = Math.max(0, turning(rider.d)) * RIVAL_LEAN + bankAt(rider.d) * 0.55 + rockOf(number, rider.d, rider.effort);
+    const to = surfacePoint(rider.d + 0.5, rider.lane + lineOf(number, rider.real + 0.5));
+    const from = surfacePoint(rider.d - 0.5, rider.lane + lineOf(number, rider.real - 0.5));
+    const roll = Math.max(0, turning(rider.d)) * RIVAL_LEAN + bankAt(rider.d) * 0.55 + rockOf(number, rider.real, rider.effort);
     const model = placeRider([at.x, at.y, at.z], [to.x - from.x, to.y - from.y, to.z - from.z], roll);
-    return [{ model, colour: rider.colour, number, d: rider.d, turn: pedalTurn(number, rider.d) }];
+    return [{ model, colour: rider.colour, number, d: rider.real, turn: pedalTurn(number, rider.real) }];
   });
   const surface = drawSurface(
     { point: surfacePoint, inner: INNER, sun: SUN_DIR, brands: BOARDS },
     { eye, fx, fy, focal, horizon, width, height, lean },
-    [{ d: d - 1.3, offset }, ...riders].map((r) => ({ s: r.d, up: r.offset - INNER })),
+    [{ d: d - 1.3, offset, colour: '#ff2d7e' }, ...riders].map((r) => ({ s: r.d, up: r.offset - INNER, glow: light3(r.colour) })),
     globalThis.devicePixelRatio || 1,
-    { riders: seen, lapsToGo },
+    { riders: seen, lapsToGo, night },
   );
 
   const nearSegment = (s) => {
@@ -418,13 +444,19 @@ export function drawRiderView(g, width, height, d, { riders = [], label = null, 
     paint();
   }
   g.restore();
+  if (night && !surface) { // the plain view is just turned down
+    g.globalCompositeOperation = 'multiply';
+    g.fillStyle = '#4a4a86';
+    g.fillRect(0, 0, width, height);
+    g.globalCompositeOperation = 'source-over';
+  }
   // Darker corners pull the eye to the track ahead.
   const vignette = g.createRadialGradient(width / 2, height * 0.45, height * 0.35, width / 2, height * 0.45, Math.hypot(width, height) * 0.62);
   vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
   vignette.addColorStop(1, 'rgba(0, 0, 0, 0.32)');
   g.fillStyle = vignette;
   g.fillRect(0, 0, width, height);
-  drawBike(g, width, height, d, -Math.max(0, turning(d)) * BIKE_LEAN, live);
+  drawBike(g, width, height, d, -Math.max(0, turning(d)) * BIKE_LEAN, live, night);
 
   if (label) {
     const size = Math.max(14, height * 0.045);

@@ -1,10 +1,11 @@
 // The whole view from the bike but for your own handlebars, drawn by the graphics chip (WebGL 2): the timber
 // track, its fence, the stands and the landscape here, the other riders in rider.js and the people in the middle
 // in infield.js. Without WebGL view3d.js draws a plainer view itself. The pictures used here are made by the scripts in tools/.
-import { LAP_M } from './sim.js?v=36';
-import * as mark from './markings.js?v=36';
-import { createRiders } from './rider.js?v=36';
-import { createInfield } from './infield.js?v=36';
+import { LAP_M } from './sim.js?v=37';
+import { LIGHTS } from './night.js?v=37';
+import * as mark from './markings.js?v=37';
+import { createRiders } from './rider.js?v=37';
+import { createInfield } from './infield.js?v=37';
 
 const STEP_M = 0.25; // length of each piece of the track
 const PIECES = 16; // and how many across it: where the banking changes the boards twist, and big flat pieces would bend the lines
@@ -20,6 +21,7 @@ const ROW_D = 1.1;
 const FRONT = 1.2; // metres from the fence to the first row
 const WALL_H = ROWS * ROW_H + 0.95; // top of the wall behind them
 const SEAT_M = 0.5;
+const MAST_H = 13; // of the floodlights, above the foot of the fence
 const AISLE_M = 25; // one every so often, without seats
 const BAND = mark.BAND_WIDTH;
 const WIDE = mark.TRACK_WIDTH;
@@ -35,6 +37,14 @@ uniform vec3 uEye;
 uniform float uTime;
 out vec3 vPos, vAlong, vOut, vNormal, vWhere;
 void main() {
+  if (aWhere.z > 9.5) { // lights: flat, turned to face you
+    vec3 to = uEye - aPos;
+    vec3 side = normalize(vec3(-to.y, to.x, 0.0));
+    vPos = aPos + side * aAlong.x + vec3(0.0, 0.0, aAlong.y);
+    vAlong = aAlong; vOut = aOut; vNormal = vec3(0.0); vWhere = aWhere;
+    gl_Position = uView * vec4(vPos, 1.0);
+    return;
+  }
   if (aWhere.z > 8.5) {
     vWhere = aWhere; vPos = aPos; vAlong = vOut = vNormal = vec3(0.0);
     gl_Position = uView * vec4(aPos, 1.0);
@@ -68,14 +78,15 @@ uniform vec3 uShadow[${MAX_SHADOWS}]; // riders: metres round, metres up, 1 if u
 uniform sampler2D uBoards, uNoise, uLand, uSprites;
 uniform vec4 uLook; // screen to direction: tangents, horizon, cosine and sine of the lean
 uniform vec2 uAhead, uLean;
+uniform float uNight, uTime;
+uniform vec3 uGlow[${MAX_SHADOWS}]; // each rider's colour, lighting the boards under the bike at night
 uniform float uLandReady, uBlimpReady, uBlimp; // uBlimp: its bearing
 uniform sampler2D uBlimpArt;
 out vec4 colour;
 
 const float LAP = ${LAP_M.toFixed(1)};
 const float WIDE = ${WIDE.toFixed(2)};
-const vec3 SUNLIGHT = vec3(1.0, 0.93, 0.80) * 1.55;
-const vec3 SKYLIGHT = vec3(0.60, 0.61, 0.64) * 0.92;
+${LIGHTS}
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
@@ -89,9 +100,15 @@ float round_(float a, float b) { return mod(a - b + LAP * 0.5, LAP) - LAP * 0.5;
 
 vec3 sky(vec3 r) {
   float up = clamp(r.z, 0.0, 1.0);
-  return mix(vec3(0.62, 0.76, 0.92), vec3(0.10, 0.27, 0.62), pow(up, 0.6));
+  return mix(mix(vec3(0.62, 0.76, 0.92), DUSK_LOW, uNight), mix(vec3(0.10, 0.27, 0.62), DUSK_HIGH, uNight), pow(up, 0.6));
 }
 const float PI = 3.14159265;
+// The neon tube along the top of the fence: pink into blue round the lap, with a pulse running along it.
+vec3 neon(float s) {
+  vec3 tube = mix(PINK, CYAN, 0.5 + 0.5 * sin(s * 2.0 * PI / 62.5));
+  float run = fract(s / 62.5 - uTime * 0.35);
+  return tube * (0.75 + 1.4 * pow(run, 10.0));
+}
 vec3 landscape(vec3 d) {
   float up = atan(d.z, length(d.xy));
   vec2 at = vec2(atan(d.y, d.x) / (2.0 * PI) + 0.5, (radians(45.0) - up) / radians(48.0));
@@ -102,7 +119,7 @@ vec3 landscape(vec3 d) {
   vec2 b = vec2(atan(c.x * d.y - c.y * d.x, dot(c, d.xy)) / 0.33 + 0.5, (0.32 - up) / 0.135 + 0.5);
   vec4 art = textureGrad(uBlimpArt, b, dFdx(b), dFdy(b));
   float on = step(0.0, b.x) * step(b.x, 1.0) * step(0.0, b.y) * step(b.y, 1.0) * uBlimpReady;
-  return seen * (1.0 - art.a * on) + art.rgb * on;
+  return seen * (1.0 - art.a * on) + art.rgb * mix(vec3(1.0), vec3(0.62, 0.52, 0.85), uNight) * on;
 }
 vec3 board(float s, float h, float blur) {
   return lin(textureLod(uBoards, vec2(s / 31.25, 1.0 - h / ${BOARD_H.toFixed(2)}), blur).rgb);
@@ -173,6 +190,22 @@ vec3 timber(vec3 p, vec3 V, out float gloss, out vec3 bump) {
 }
 
 void main() {
+  if (vWhere.z > 9.5) { // light in the air, added to what is behind it
+    float k;
+    if (vAlong.z < -1.5) { // a beam, from the lamps at the top down to the track
+      float fall = 1.0 - vWhere.y;
+      k = (1.0 - smoothstep(0.0, 1.0, abs(vWhere.x) / mix(1.0, 0.12, vWhere.y))) * vWhere.y * vWhere.y * 0.085 * smoothstep(0.0, 0.25, fall + 0.02);
+    } else {
+      float r = length(vWhere.xy);
+      k = max(0.0, exp(-r * r * 26.0) * 1.3 + exp(-r * 4.2) * 0.42 - 0.012);
+      if (vAlong.z >= 0.0) { // a camera flash: now and then, for a moment
+        float beat = floor(uTime * 9.0);
+        k *= step(0.9965, hash(vec2(floor(vAlong.z * 200.0 + 0.5), mod(beat, 977.0)))) * 1.6;
+      }
+    }
+    colour = vec4(pow(vOut * k, vec3(1.0 / 1.6)), 0.0);
+    return;
+  }
   if (vWhere.z > 8.5) { // a shadow on the infield floor
     colour = vec4(vec3(0.0), 0.52 * smoothstep(1.0, 0.45, length(vWhere.xy)));
     return;
@@ -190,8 +223,8 @@ void main() {
     float k = clamp((t.a - 0.4) / max(fwidth(t.a), 0.0001) + 0.5, 0.0, 1.0);
     if (k < 0.05) discard;
     float lit = 0.80 + 0.30 * clamp(dot(vOut, uSun), -0.6, 1.0);
-    vec3 c = lin(t.rgb / max(t.a, 0.01)) * lit * vNormal.x;
-    c = mix(c, vec3(0.60, 0.72, 0.86), 1.0 - exp(-length(uEye - vPos) * 0.0016));
+    vec3 c = lin(t.rgb / max(t.a, 0.01)) * lit * vNormal.x * mix(vec3(1.0), vec3(0.34, 0.25, 0.42), uNight);
+    c = mix(c, HAZE, 1.0 - exp(-length(uEye - vPos) * 0.0016));
     colour = vec4(pow(c, vec3(1.0 / 2.2)), k);
     return;
   }
@@ -213,6 +246,7 @@ void main() {
     // Riders' shadows, thrown away from the sun across the boards.
     vec2 throw_ = -vec2(dot(uSun, T), dot(uSun, O)) / max(dot(uSun, N), 0.25) * 1.45;
     float dark = 0.0, touch = 0.0;
+    vec3 pool = vec3(0.0);
     for (int i = 0; i < ${MAX_SHADOWS}; i++) {
       if (uShadow[i].z < 0.5) continue;
       vec2 from = vec2(round_(vWhere.x, uShadow[i].x), vWhere.y - uShadow[i].y);
@@ -221,16 +255,22 @@ void main() {
       vec2 q = (from - throw_ * k) / vec2(mix(0.80, 0.42, k), mix(0.07, 0.24, k));
       dark = max(dark, 1.0 - smoothstep(0.55, 1.25 + 0.5 * k, length(q)));
       touch = max(touch, 1.0 - smoothstep(0.2, 1.3, length(from / vec2(1.0, 0.22))));
+      pool += uGlow[i] * exp(-dot(from / vec2(1.25, 0.55), from / vec2(1.25, 0.55)));
     }
     sun *= 1.0 - 0.88 * dark;
     float corner = 1.0 - 0.45 * exp(-away * 4.0); // dirt and shade at the foot of the fence
     float lit = max(dot(N, uSun), 0.0) * sun;
     c = wood * (SUNLIGHT * lit + SKYLIGHT * corner * (1.0 - 0.45 * touch));
+    if (uNight > 0.5) { // neon under the bikes, and what the fence and its boards throw on the timber
+      vec3 spill = board(vWhere.x, 0.3, 5.5) * 0.55 * exp(-away * 1.6) + neon(vWhere.x) * 0.16 * exp(-away * 0.75);
+      c += (wood * 0.8 + 0.06) * (pool * 1.5 + spill * 1.6);
+      c += CYAN * 0.40 * (1.0 - clamp(vWhere.y / max(fwidth(vWhere.y), 1e-4) + 0.5, 0.0, 1.0)); // the blue band glows
+    }
     // Lacquer: a soft mirror of the fence and the sky.
     vec3 M = normalize(N + bump);
     vec3 R = reflect(-V, M);
     float facing = max(dot(M, V), 0.0);
-    float shine = (0.035 + 0.40 * pow(1.0 - facing, 5.0)) * gloss;
+    float shine = (0.035 + 0.40 * pow(1.0 - facing, 5.0)) * gloss * (1.0 + 0.9 * uNight);
     vec3 seen = sky(R);
     float outward = dot(R, level);
     if (outward > 0.02) {
@@ -240,7 +280,9 @@ void main() {
       vec3 stands = vec3(0.17, 0.20, 0.25);
       float h2 = R.z * (flat_ + 2.0) / outward - rise;
       seen = mix(stands, seen, smoothstep(1.6, 2.2, h2));
-      seen = mix(board(vWhere.x + dot(R, T) * t, clamp(h, 0.05, 0.55), 2.0 + 0.35 * t) * 0.85, seen, smoothstep(${BOARD_H.toFixed(2)} - soft, ${BOARD_H.toFixed(2)} + soft, h));
+      seen = mix(board(vWhere.x + dot(R, T) * t, clamp(h, 0.05, 0.55), 2.0 + 0.35 * t) * mix(0.85, 1.7, uNight), seen, smoothstep(${BOARD_H.toFixed(2)} - soft, ${BOARD_H.toFixed(2)} + soft, h));
+      float tube = (h - 1.0) / (0.04 + soft);
+      seen += neon(vWhere.x + dot(R, T) * t) * exp(-tube * tube) * 1.5 * uNight;
     }
     c = mix(c, seen, shine);
     float glare = pow(max(dot(R, uSun), 0.0), 90.0) * 1.6 + pow(max(dot(R, uSun), 0.0), 10.0) * 0.10;
@@ -249,9 +291,10 @@ void main() {
     float h = vWhere.y;
     vec3 print = lin(texture(uBoards, vec2(vWhere.x / 31.25, 1.0 - h / ${BOARD_H.toFixed(2)})).rgb);
     float lit = max(dot(N, uSun), 0.0);
-    vec3 bounce = vec3(0.50, 0.34, 0.17) * 0.55 * exp(-h * 2.6); // light coming back up off the timber
+    vec3 bounce = vec3(0.50, 0.34, 0.17) * mix(0.55, 0.2, uNight) * exp(-h * 2.6); // light coming back up off the timber
     c = print * (SUNLIGHT * lit * 0.9 + SKYLIGHT * 0.95 + bounce);
-    c *= 1.0 - 0.6 * exp(-h * 26.0);
+    c = mix(c, print * 1.35 + 0.02, uNight); // lit from inside after dark
+    c *= 1.0 - 0.6 * (1.0 - uNight) * exp(-h * 26.0);
     float seam = abs(fract(vWhere.x / ${POST_EVERY_M.toFixed(2)} + 0.5) - 0.5) * ${POST_EVERY_M.toFixed(2)};
     c *= 1.0 - 0.45 * (1.0 - smoothstep(0.004, 0.010 + fwidth(vWhere.x), seam)) * clamp(0.03 / fwidth(vWhere.x), 0.0, 1.0);
     float trim = smoothstep(${BOARD_H.toFixed(2)} - 0.035, ${BOARD_H.toFixed(2)} - 0.03, h);
@@ -266,13 +309,15 @@ void main() {
     alpha = clamp(f + 0.05 + 0.10 * smoothstep(0.5, 0.75, smear), 0.0, 0.7);
     float lip = smoothstep(${GLASS_H.toFixed(2)} - 0.05, ${GLASS_H.toFixed(2)}, vWhere.y);
     alpha = max(alpha, lip * 0.35);
+    c = mix(c, neon(vWhere.x) * (0.10 + 0.55 * lip) + board(vWhere.x, 0.5, 5.0) * 0.12, uNight);
   } else if (kind < 3.5) { // metal rail and posts
     vec3 R = reflect(-V, N);
     float lit = max(dot(N, uSun), 0.0);
-    vec3 under = vec3(0.40, 0.27, 0.14);
+    vec3 under = vec3(0.40, 0.27, 0.14) * (1.0 - 0.6 * uNight);
     c = vec3(0.60, 0.62, 0.65) * (SUNLIGHT * lit * 0.55 + mix(under, SKYLIGHT, clamp(N.z * 0.5 + 0.5, 0.0, 1.0)) * 0.6);
     c = mix(c, R.z > 0.0 ? sky(R) : under * 0.8, 0.38);
     c += SUNLIGHT * pow(max(dot(R, uSun), 0.0), 40.0) * 1.2;
+    if (kind > 3.1) c = mix(c, neon(vWhere.x) * 1.5 + 0.25 * pow(max(dot(N, V), 0.0), 3.0), uNight);
   } else if (kind > 5.5) { // seats, in blocks of colour
     float n = floor(vWhere.x / ${SEAT_M.toFixed(2)}), row = floor(vWhere.y + 0.5);
     float x = abs(fract(vWhere.x / ${SEAT_M.toFixed(2)}) - 0.5) * 2.0;
@@ -282,7 +327,7 @@ void main() {
     float odd = mix(hash(vec2(n, row + 5.0)), 0.5, smoothstep(0.3, 1.0, w)); // too small to tell apart far off
     vec3 seat = pick < 0.40 ? vec3(0.82, 0.56, 0.03) : pick < 0.70 ? vec3(0.03, 0.30, 0.13) : vec3(0.04, 0.16, 0.46);
     if (odd > 0.90) seat = vec3(0.75);
-    c = mix(seat * (0.90 + 0.2 * odd), vec3(0.05), gap) * (SUNLIGHT * max(dot(N, uSun), 0.0) + SKYLIGHT * (0.55 + 0.45 * N.z));
+    c = mix(seat * (0.90 + 0.2 * odd), vec3(0.05), gap) * (neon(vWhere.x) * 0.15 * uNight + SUNLIGHT * (1.0 - 0.75 * uNight) * max(dot(N, uSun), 0.0) + SKYLIGHT * (0.55 + 0.45 * N.z));
     vec3 R = reflect(-V, N);
     c += SUNLIGHT * pow(max(dot(R, uSun), 0.0), 30.0) * 0.25 * (1.0 - gap);
   } else if (kind > 4.5) { // concrete steps, and the wall behind with the waves of Copacabana's promenade
@@ -297,7 +342,7 @@ void main() {
     vec3 mosaic = mix(vec3(0.045, 0.05, 0.06), vec3(0.66, 0.64, 0.60), pattern);
     stone = mix(stone, mosaic * (1.0 + 0.4 * n), wall);
     stone = mix(stone, vec3(0.72), wall * smoothstep(${(WALL_H - 0.09).toFixed(2)} - w, ${(WALL_H - 0.09).toFixed(2)}, h));
-    c = stone * (SUNLIGHT * max(dot(N, uSun), 0.0) + SKYLIGHT * (0.70 + 0.30 * N.z));
+    c = stone * (neon(vWhere.x) * 0.22 * exp(-max(h, 0.0) * 0.5) * uNight + SUNLIGHT * (1.0 - 0.75 * uNight) * max(dot(N, uSun), 0.0) + SKYLIGHT * (0.70 + 0.30 * N.z));
   } else { // sealed concrete in the middle
     vec2 p = vPos.xy;
     float n = texture(uNoise, p * 0.045).b * 0.6 + texture(uNoise, p * 0.31).r * 0.4 - 0.5;
@@ -305,12 +350,12 @@ void main() {
     vec2 slab = abs(fract(p / 5.0 + 0.5) - 0.5) * 5.0;
     vec2 w = fwidth(p);
     c *= 1.0 - 0.35 * max((1.0 - smoothstep(0.01, 0.015 + w.x, slab.x)) * clamp(0.03 / w.x, 0.0, 1.0), (1.0 - smoothstep(0.01, 0.015 + w.y, slab.y)) * clamp(0.03 / w.y, 0.0, 1.0));
-    c *= SUNLIGHT * uSun.z * 0.9 + SKYLIGHT;
+    c *= SUNLIGHT * uSun.z * 0.9 * (1.0 - 0.45 * uNight) + SKYLIGHT;
     vec3 R = reflect(-V, N);
     c = mix(c, sky(R), 0.02 + 0.30 * pow(1.0 - max(dot(N, V), 0.0), 5.0));
   }
   float haze = 1.0 - exp(-length(uEye - vPos) * 0.0016);
-  c = mix(c, vec3(0.60, 0.72, 0.86), haze);
+  c = mix(c, HAZE, haze);
   c = c / (1.0 + max(c - 0.75, 0.0)); // roll off the brightest parts
   colour = vec4(pow(c, vec3(1.0 / 2.2)) * alpha, alpha);
 }`;
@@ -347,6 +392,8 @@ export function buildMesh(point, inner, shadows = []) {
   const floor = [];
   const people = [];
   const land = [];
+  const masts = [];
+  const glow = [];
   const at = (s, up, lift = 0) => {
     const p = point(s, inner + up, lift);
     return [p.x, p.y, p.z];
@@ -380,7 +427,7 @@ export function buildMesh(point, inner, shadows = []) {
         const a = (2 * Math.PI * k) / RING;
         const n = [inward[0] * Math.cos(a), inward[1] * Math.cos(a), Math.sin(a)];
         const c = raise(GLASS_H + RAIL_R * 0.6);
-        return vertex(c.map((x, j) => x + n[j] * RAIL_R), along, level, n, [s, k, 3]);
+        return vertex(c.map((x, j) => x + n[j] * RAIL_R), along, level, n, [s, k, 3.2]);
       }),
       stand: STAND.map(([o1, h1, o2, h2, kind, tag, back]) => {
         const flat = Math.abs(h2 - h1) < 0.03;
@@ -421,6 +468,30 @@ export function buildMesh(point, inner, shadows = []) {
         sprite(FRONT + row * ROW_D + 0.42, row * ROW_H - 0.01, 1, 1.86, [u, v, u + 1 / 8, v + PERSON_V], random(key + 0.6), 0.9 + 0.2 * random(key + 0.8));
       }
     }
+    // After dark: floodlights on masts behind the stands, with their beams, and flashes among the crowd.
+    const lamp = (o, h, wide, low, high, tint, tag) => {
+      const from = raise(h).map((x, j) => x + level[j] * o);
+      const corner = (x, y, u, v) => vertex(from, [x, y, tag], tint, up, [u, v, 10]);
+      join(glow, corner(-wide, low, -1, low === -high ? -1 : 0), corner(wide, low, 1, low === -high ? -1 : 0), corner(wide, high, 1, 1), corner(-wide, high, -1, 1));
+    };
+    if (i < steps && i % 125 === 60) {
+      const o = FRONT + ROWS * ROW_D + 1.5;
+      const pole = (dx, wide, low, high, kind) => {
+        const corner = (x, h) => vertex(raise(h).map((c, j) => c + level[j] * o + along[j] * x), along, level, inward, [s, h, kind]);
+        join(masts, corner(dx - wide, low), corner(dx + wide, low), corner(dx + wide, high), corner(dx - wide, high));
+      };
+      pole(0, 0.13, -1, MAST_H, 3);
+      pole(0, 1.75, MAST_H - 0.95, MAST_H + 0.95, 3);
+      for (const x of [-1.2, 0, 1.2]) for (const y of [-0.5, 0.5]) lamp2(x, y);
+      lamp(o - 0.5, MAST_H, 7.5, -7.5, 7.5, [0.62, 0.70, 1.0], -1);
+      lamp(o - 3.5, MAST_H - 13, 7, 0, 13, [0.55, 0.62, 1.0], -2);
+      function lamp2(x, y) {
+        const from = raise(MAST_H + y).map((c, j) => c + level[j] * (o - 0.3) + along[j] * x);
+        const corner = (dx, dy) => vertex(from, [dx * 0.95, dy * 0.95, -1], [1.6, 1.6, 1.7], up, [dx, dy, 10]);
+        join(glow, corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1));
+      }
+    }
+    if (i < steps && i % 9 === 3) lamp(FRONT + 0.3 + ROW_D * (i % 2), 1.2 + 0.7 * (i % 2), 0.9, -0.9, 0.9, [1.5, 1.55, 1.8], Math.round(random(i + 0.7) * 200) / 200);
     if (i < steps && i % 56 === 20) {
       const kind = Math.floor(random(i + 0.1) * 3);
       const tall = 7.6 + 2.4 * random(i + 0.2);
@@ -445,7 +516,7 @@ export function buildMesh(point, inner, shadows = []) {
   for (const { x, y, along, across } of shadows) {
     join(shade, ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => vertex([x + along[0] * u + across[0] * v, y + along[1] * u + across[1] * v, -0.3], up, up, up, [u, v, 9])));
   }
-  return { data: new Float32Array(data), shade, land, floor, solid, people, glass };
+  return { data: new Float32Array(data), shade, land, floor, solid, masts, people, glass, glow };
 }
 
 // The same perspective as view3d's camera, tipped by `lean`, as a matrix for the graphics chip.
@@ -565,7 +636,7 @@ function compile(gl, vertex, fragment) {
   return null;
 }
 
-const PARTS = ['land', 'floor', 'shade', 'solid', 'people', 'glass']; // in the order they are drawn
+const PARTS = ['land', 'floor', 'shade', 'solid', 'masts', 'people', 'glass', 'glow']; // in the order they are drawn
 
 function create({ point, inner, sun, brands }) {
   const canvas = document.createElement('canvas');
@@ -605,13 +676,12 @@ function create({ point, inner, sun, brands }) {
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   mesh.start = {};
   PARTS.reduce((n, name) => ((mesh.start[name] = n), n + mesh[name].length), 0);
-  gl.uniform1i(uniform('uLand'), 2);
   gl.uniform1i(uniform('uSprites'), 3);
   gl.uniform1i(uniform('uBlimpArt'), 5);
   const drawRiders = createRiders(gl, { compile: (v, f) => compile(gl, v, f), upload, sun, noiseUnit: 1, printUnit: 4 });
   if (!drawRiders) return null;
-  const kit = { canvas, gl, mesh, program, drawRiders, infield, landReady: false, spritesReady: false, blimpReady: false };
-  for (const name of ['uView', 'uEye', 'uShadow', 'uTime', 'uLook', 'uAhead', 'uLean', 'uLandReady', 'uBlimp', 'uBlimpReady']) kit[name] = uniform(name);
+  const kit = { canvas, gl, mesh, program, drawRiders, infield, landReady: false, nightReady: false, spritesReady: false, blimpReady: false };
+  for (const name of ['uView', 'uEye', 'uShadow', 'uTime', 'uLook', 'uAhead', 'uLean', 'uLandReady', 'uBlimp', 'uBlimpReady', 'uNight', 'uGlow', 'uLand']) kit[name] = uniform(name);
   // The pictures arrive a moment later; until then there is a plain sky and an empty stand.
   const load = (unit_, url, ready, mips) => {
     gl.activeTexture(gl.TEXTURE0 + unit_);
@@ -639,9 +709,16 @@ function create({ point, inner, sun, brands }) {
     };
     image.src = url;
   };
-  load(2, 'background.webp?v=36', 'landReady', false);
-  load(3, 'sprites.webp?v=36', 'spritesReady', true);
-  load(5, 'blimp.webp?v=36', 'blimpReady', true);
+  // Only the skyline that is wanted, day or night.
+  const asked = {};
+  kit.skyline = (night) => {
+    if (asked[night]) return;
+    asked[night] = true;
+    if (night) load(7, 'night.webp?v=37', 'nightReady', false);
+    else load(2, 'background.webp?v=37', 'landReady', false);
+  };
+  load(3, 'sprites.webp?v=37', 'spritesReady', true);
+  load(5, 'blimp.webp?v=37', 'blimpReady', true);
   return kit;
 }
 
@@ -676,8 +753,8 @@ function keepUp() {
 let made; // undefined until first asked for, null if this device cannot do it
 
 // Draw the track as seen by `view`, and return the picture, or null if it cannot be drawn here.
-// `shadows`: [{ s, up }] for everyone riding, metres round the lap and up the track. `riders` as in rider.js.
-export function drawSurface(setup, view, shadows, density, { riders = [], lapsToGo = 0 } = {}) {
+// `shadows`: [{ s, up, glow }] for everyone riding, metres round the lap and up the track, and the light under their bike. `riders` as in rider.js.
+export function drawSurface(setup, view, shadows, density, { riders = [], lapsToGo = 0, night = false } = {}) {
   if (typeof document === 'undefined') return null;
   if (made === undefined) {
     made = create(setup);
@@ -691,6 +768,7 @@ export function drawSurface(setup, view, shadows, density, { riders = [], lapsTo
   const w = Math.max(1, Math.round(view.width * scale));
   const h = Math.max(1, Math.round(view.height * scale));
   if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+  made.skyline(night);
   gl.useProgram(made.program);
   gl.viewport(0, 0, w, h);
   gl.clearColor(0, 0, 0, 0);
@@ -701,11 +779,16 @@ export function drawSurface(setup, view, shadows, density, { riders = [], lapsTo
   const list = new Float32Array(MAX_SHADOWS * 3);
   shadows.slice(0, MAX_SHADOWS).forEach(({ s, up }, i) => list.set([((s % LAP_M) + LAP_M) % LAP_M, up, 1], i * 3));
   gl.uniform3fv(made.uShadow, list);
+  const pools = new Float32Array(MAX_SHADOWS * 3);
+  if (night) shadows.slice(0, MAX_SHADOWS).forEach(({ glow }, i) => pools.set(glow, i * 3));
+  gl.uniform3fv(made.uGlow, pools);
+  gl.uniform1f(made.uNight, night ? 1 : 0);
+  gl.uniform1i(made.uLand, night ? 7 : 2);
   gl.uniform1f(made.uTime, (performance.now() / 1000) % 1000);
   gl.uniform4f(made.uLook, view.width / 2 / view.focal, view.height / 2 / -view.focal, (view.horizon - view.height / 2) / view.focal, 0);
   gl.uniform2f(made.uAhead, view.fx, view.fy);
   gl.uniform2f(made.uLean, Math.cos(view.lean), Math.sin(view.lean));
-  gl.uniform1f(made.uLandReady, made.landReady ? 1 : 0);
+  gl.uniform1f(made.uLandReady, (night ? made.nightReady : made.landReady) ? 1 : 0);
   gl.uniform1f(made.uBlimpReady, made.blimpReady ? 1 : 0);
   gl.uniform1f(made.uBlimp, Math.PI - 0.12 * Math.sin(performance.now() / 40000)); // off the back straight, nosing along
   const draw = (name) => gl.drawElements(gl.TRIANGLES, mesh[name].length, gl.UNSIGNED_INT, mesh.start[name] * 4);
@@ -718,10 +801,11 @@ export function drawSurface(setup, view, shadows, density, { riders = [], lapsTo
   gl.disable(gl.BLEND);
   gl.enable(gl.DEPTH_TEST);
   draw('solid');
-  made.infield.draw(made.matrix, view.eye, lapsToGo);
+  if (night) draw('masts');
+  made.infield.draw(made.matrix, view.eye, lapsToGo, night);
   // Parked bikes, leaving out those behind you, and everyone racing.
   const ahead = made.infield.bikes.filter(({ x, y }) => (x - view.eye.x) * view.fx + (y - view.eye.y) * view.fy > -1);
-  made.drawRiders(made.matrix, view.eye, [...ahead, ...riders]);
+  made.drawRiders(made.matrix, view.eye, [...ahead, ...riders], night);
   gl.useProgram(made.program);
   if (made.spritesReady) {
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -735,6 +819,7 @@ export function drawSurface(setup, view, shadows, density, { riders = [], lapsTo
   gl.enable(gl.BLEND);
   gl.depthMask(false);
   draw('glass');
+  if (night) draw('glow');
   gl.depthMask(true);
   stats.ready = true;
   return canvas;

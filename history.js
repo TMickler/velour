@@ -1,5 +1,5 @@
 // Every race, workout and FTP test, kept in the browser.
-import { DISTANCES, parseRecord } from './sim.js?v=36';
+import { DISTANCES, parseRecord } from './sim.js?v=37';
 
 const KEY = 'velour.history';
 const LIMIT = 500;

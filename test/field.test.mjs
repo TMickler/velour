@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as sim from '../sim.js';
-import { draftFactor, createField, rollUp, advanceField, position, results, ordinal, BIKE_M } from '../field.js';
+import { draftFactor, createField, rollUp, advanceField, position, results, ordinal, between, BIKE_M } from '../field.js';
 
 const settings = sim.DEFAULT_SETTINGS;
 
@@ -123,4 +123,24 @@ test('a much stronger rider wins', () => {
 
 test('ordinals', () => {
   assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd']);
+});
+
+test('a lapped rider is still there: you go round them, and they give shelter', () => {
+  const field = createField({ watts: 200, settings, seed: 5, count: 1, raceM: 10000 });
+  const [you, slow] = field.riders;
+  slow.cp = 60;
+  slow.peak = 70;
+  let passes = 0;
+  let sheltered = 0;
+  for (let t = 0.5; !you.ride.finished && t < 1500; t += 0.5) {
+    const before = between(you, slow);
+    advanceField(field, t, () => 330);
+    const gap = between(you, slow);
+    if (you.pos - slow.pos < 125) continue; // not lapped yet
+    if (before > 0 && gap <= 0 && before < 20) passes += 1;
+    if (Math.abs(gap) < BIKE_M) assert.ok(Math.abs(you.laneNow - slow.laneNow) > 0.5, `through each other at ${t} s`);
+    if (gap > BIKE_M && gap < 6 && you.draft < 0.97) sheltered += 1;
+  }
+  assert.ok(passes >= 2, `lapped ${passes} times`);
+  assert.ok(sheltered >= 1);
 });
